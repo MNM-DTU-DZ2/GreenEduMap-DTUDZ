@@ -26,6 +26,7 @@ export interface JWTPayload {
   userId: number;
   email: string;
   vai_tro: string;
+  role?: string;
 }
 
 export async function signToken(payload: JWTPayload): Promise<string> {
@@ -38,7 +39,9 @@ export async function signToken(payload: JWTPayload): Promise<string> {
 
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    if (!process.env.JWT_SECRET) return null;
+    const { payload } = await jwtVerify(token, JWT_SECRET, { algorithms: ["HS256"] });
+    if (payload.type !== "access") return null;
     return payload as unknown as JWTPayload;
   } catch (error) {
     console.error("JWT verification failed:", error);

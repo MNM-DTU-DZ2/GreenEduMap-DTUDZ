@@ -8,7 +8,7 @@
       dockerfile: Dockerfile
     container_name: greenedumap-data-ingestion
     environment:
-      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-14beef0ff70a6296493bea7c2ef80cf8}
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-greenedumap}
       UPDATE_INTERVAL_MINUTES: ${UPDATE_INTERVAL_MINUTES:-3}
     depends_on:

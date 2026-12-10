@@ -19,11 +19,16 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-interface User {
-  id: number;
+export interface User {
+  id: string | number;
   ho_va_ten: string;
   email: string;
   vai_tro: string;
+  full_name?: string;
+  username?: string;
+  role: string;
+  created_at: string;
+  is_active: boolean;
   so_dien_thoai?: string | null;
   hinh_anh?: string | null;
   vi_do?: number | null;
@@ -37,7 +42,7 @@ interface AuthState {
   setUser: (user: User | null) => void;
   setToken: (token: string | null) => void;
   login: (user: User, token: string) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -51,9 +56,9 @@ export const useAuthStore = create<AuthState>()(
       setToken: (token) => set({ token }),
       login: (user, token) =>
         set({ user, token, isAuthenticated: true }),
-      logout: () => {
-        // Clear cookie
-        document.cookie = "token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      logout: async () => {
+        const response = await fetch("/api/auth", { method: "DELETE" });
+        if (!response.ok) throw new Error("Không đăng xuất được");
         set({ user: null, token: null, isAuthenticated: false });
       },
     }),

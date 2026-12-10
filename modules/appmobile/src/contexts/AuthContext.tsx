@@ -254,6 +254,20 @@ const DEFAULT_ENVIRONMENTAL_PREFERENCES: EnvironmentalPreferences = {
 
 const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
+function authErrorMessage(error: unknown, fallback: string) {
+  const response = (error as {response?: {status?: number; data?: {detail?: unknown}}})?.response;
+  if (response?.status === 401) return 'Email hoặc mật khẩu không đúng.';
+  if (response?.status === 403) return 'Tài khoản đã bị vô hiệu hóa.';
+  if (response?.data?.detail === 'Email already registered') return 'Email này đã được đăng ký.';
+  if (response?.data?.detail === 'Username already taken') return 'Tên người dùng đã được sử dụng.';
+  if (response?.status === 422) return 'Vui lòng kiểm tra thông tin đã nhập.';
+  return error instanceof Error && error.message.startsWith('Tài khoản đã được tạo') ? error.message : fallback;
+}
+
+function impactKey(id: User['id']) {
+  return `@environmental_impact:${id}`;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -283,18 +297,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Validate token by fetching profile
           const userProfile = await authService.getProfile();
           setUser(userProfile);
+          const savedUser = await authService.getUser();
+          if (savedUser?.id === userProfile.id) {
+            const keys = [impactKey(userProfile.id), '@environmental_impact'];
+            const [[, scopedImpact], [, legacyImpact]] = await AsyncStorage.multiGet(keys);
+            if (!scopedImpact && legacyImpact) {
+              await AsyncStorage.setItem(keys[0], legacyImpact);
+              await AsyncStorage.removeItem(keys[1]);
+            }
+          }
 
           // Load other data only if authenticated
           await Promise.all([
             loadEnvironmentalPreferences(),
-            loadEnvironmentalImpact(),
+            loadEnvironmentalImpact(userProfile.id),
             loadEducationalProgress(),
             refreshAIInsights(),
           ]);
         } catch (error) {
-          console.log('Token invalid or expired:', error);
-          // Token is invalid, clear it
-          await signOut();
+          const status = (error as {response?: {status?: number}})?.response?.status;
+          if (status === 401 || status === 403 || status === 422) await signOut();
         }
       } else {
         // No token, just finish loading
@@ -344,15 +366,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    */
   const signIn = async (credentials: { email: string; password: string }): Promise<LoginResult> => {
     try {
-      console.log('Login attempt:', credentials.email);
-
       // Call authService login
       const response = await authService.login({
         email: credentials.email,
         password: credentials.password,
       });
-
-      console.log('Login successful:', response.user);
 
       // Update context state
       setUser(response.user);
@@ -360,7 +378,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Load user's environmental data after sign in
       await Promise.all([
         loadEnvironmentalPreferences(),
-        loadEnvironmentalImpact(),
+        loadEnvironmentalImpact(response.user.id),
         loadEducationalProgress(),
         refreshAIInsights(),
       ]);
@@ -368,32 +386,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: true,
       };
-    } catch (error: any) {
-      console.log('Login error:', error);
-
-      // Handle different types of errors
-      let errorMessage = 'Login failed. Please try again.';
-      const errors: { identifier?: string; password?: string } = {};
-
-      if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-        errors.identifier = errorMessage;
-      } else if (error.response?.data?.errors) {
-        // Handle validation errors from API
-        const apiErrors = error.response.data.errors;
-        const firstError = Object.values(apiErrors)[0];
-        errorMessage = Array.isArray(firstError) ? firstError[0] : firstError;
-        errors.identifier = errorMessage;
-      } else if (error.message) {
-        errorMessage = error.message;
-        errors.identifier = errorMessage;
-      }
-
-      return {
-        success: false,
-        error: errorMessage,
-        errors,
-      };
+    } catch (error) {
+      const message = authErrorMessage(error, 'Chưa đăng nhập được. Vui lòng thử lại.');
+      return {success: false, error: message, errors: {identifier: message}};
     }
   };
 
@@ -416,7 +411,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Load user's environmental data
       await Promise.all([
         loadEnvironmentalPreferences(),
-        loadEnvironmentalImpact(),
+        loadEnvironmentalImpact(response.user.id),
         loadEducationalProgress(),
         refreshAIInsights(),
       ]);
@@ -424,30 +419,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: true,
       };
-    } catch (error: any) {
-      console.log('Sign up error:', error);
-
-      let errorMessage = 'Registration failed. Please try again.';
-      const errors: { identifier?: string; password?: string } = {};
-
-      if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-        errors.identifier = errorMessage;
-      } else if (error.response?.data?.errors) {
-        const apiErrors = error.response.data.errors;
-        const firstError = Object.values(apiErrors)[0];
-        errorMessage = Array.isArray(firstError) ? firstError[0] : firstError;
-        errors.identifier = errorMessage;
-      } else if (error.message) {
-        errorMessage = error.message;
-        errors.identifier = errorMessage;
-      }
-
-      return {
-        success: false,
-        error: errorMessage,
-        errors,
-      };
+    } catch (error) {
+      const message = authErrorMessage(error, 'Chưa đăng ký được. Vui lòng thử lại.');
+      return {success: false, error: message};
     }
   };
 
@@ -465,7 +439,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Clear AsyncStorage
       await AsyncStorage.multiRemove([
         '@environmental_preferences',
-        '@environmental_impact',
         '@educational_progress',
         '@ai_insights',
       ]);
@@ -538,9 +511,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // ENVIRONMENTAL IMPACT TRACKING
   // ============================================================================
 
-  const loadEnvironmentalImpact = async () => {
+  const loadEnvironmentalImpact = async (id = user?.id) => {
+    if (id == null) return;
     try {
-      const stored = await AsyncStorage.getItem('@environmental_impact');
+      const stored = await AsyncStorage.getItem(impactKey(id));
       if (stored) {
         setEnvironmentalImpact(JSON.parse(stored));
       } else {
@@ -569,6 +543,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const addGreenAction = async (action: Omit<GreenAction, 'id' | 'completedAt'>) => {
+    if (!user || !environmentalImpact) throw new Error('Nhật ký chưa sẵn sàng');
     try {
       const newAction: GreenAction = {
         ...action,
@@ -577,7 +552,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       const updatedImpact = {
-        ...environmentalImpact!,
+        ...environmentalImpact,
         completedActions: [...(environmentalImpact?.completedActions || []), newAction],
         totalActionsCount: (environmentalImpact?.totalActionsCount || 0) + 1,
         totalCarbonSaved: (environmentalImpact?.totalCarbonSaved || 0) + action.carbonSaved,
@@ -585,8 +560,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         totalPoints: (environmentalImpact?.totalPoints || 0) + Math.floor(action.carbonSaved * 10),
       };
 
+      await AsyncStorage.setItem(impactKey(user.id), JSON.stringify(updatedImpact));
       setEnvironmentalImpact(updatedImpact);
-      await AsyncStorage.setItem('@environmental_impact', JSON.stringify(updatedImpact));
 
       // TODO: Sync with backend
       // await authApi.addGreenAction(newAction);

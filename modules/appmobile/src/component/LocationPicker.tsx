@@ -139,7 +139,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
             [{ text: 'OK' }]
           );
         },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000, forceLocationManager: Platform.OS === 'android' },
       );
     } catch (error) {
       console.error(error);
@@ -393,4 +393,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default LocationPicker; 
+export default LocationPicker;

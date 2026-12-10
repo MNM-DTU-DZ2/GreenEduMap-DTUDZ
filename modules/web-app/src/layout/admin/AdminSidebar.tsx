@@ -38,6 +38,7 @@ const navItems: NavItem[] = [
   { name: "AI Insights", href: "/admin/ai", icon: Brain },
   { name: "Người dùng", href: "/admin/users", icon: Users },
   { name: "Nhật ký hệ thống", href: "/admin/logs", icon: FileText },
+  { name: "Duyệt báo cáo sự cố", href: "/admin/incidents", icon: FileText },
 ];
 
 const AdminSidebar: React.FC = () => {

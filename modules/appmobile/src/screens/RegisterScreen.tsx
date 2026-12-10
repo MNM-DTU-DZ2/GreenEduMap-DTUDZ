@@ -178,7 +178,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
               text: 'Xác nhận',
               onPress: () => {
                 // Navigate to MainTabs after successful registration
-                navigation.navigate('MainTabs');
+                navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
               }
             }
           ]
@@ -258,17 +258,17 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
 
       case 'name':
         if (!value) {
-          error = t('auth.nameRequired') || 'Vui lòng nhập họ tên';
+          error = 'Vui lòng nhập họ tên';
         } else if (value.length < 2) {
-          error = t('auth.nameMinLength') || 'Họ tên phải có ít nhất 2 ký tự';
+          error = 'Họ tên phải có ít nhất 2 ký tự';
         }
         break;
 
       case 'username':
         if (!value) {
-          error = t('auth.usernameRequired') || 'Vui lòng nhập tên đăng nhập';
+          error = 'Vui lòng nhập tên đăng nhập';
         } else if (value.length < 3) {
-          error = t('auth.usernameMinLength') || 'Tên đăng nhập phải có ít nhất 3 ký tự';
+          error = 'Tên đăng nhập phải có ít nhất 3 ký tự';
         }
         break;
 

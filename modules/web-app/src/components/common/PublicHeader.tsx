@@ -22,10 +22,14 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
+import { useMobileEmbed } from "@/hooks/useMobileEmbed";
 
 export default function PublicHeader() {
   const [scrolled, setScrolled] = useState(false);
   const pathname = usePathname();
+  const { user, isLoading } = useAuth();
+  const mobileEmbed = useMobileEmbed();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -44,6 +48,7 @@ export default function PublicHeader() {
     { name: "Thống kê", href: "/stats" },
   ];
 
+  if (mobileEmbed) return null;
   return (
     <motion.nav
       initial={{ y: -100 }}
@@ -90,6 +95,11 @@ export default function PublicHeader() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: 0.3 }}
           >
+            {!isLoading && (user ? (
+              <Link href="/profile" className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+                Hồ sơ
+              </Link>
+            ) : <>
             <Link
               href="/login"
               className="px-4 py-2 text-sm font-medium text-gray-700 transition-all rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800/50"
@@ -102,6 +112,7 @@ export default function PublicHeader() {
             >
               Đăng ký
             </Link>
+            </>)}
           </motion.div>
         </div>
       </div>

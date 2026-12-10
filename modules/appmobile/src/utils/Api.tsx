@@ -104,6 +104,7 @@ const getCurrentLocation = (): Promise<LocationData | null> => {
       },
       {
         enableHighAccuracy: false,
+        forceLocationManager: Platform.OS === 'android',
         timeout: 1000,
         maximumAge: 300000,
         showLocationDialog: false,
@@ -134,10 +135,10 @@ api.interceptors.request.use(async (config) => {
   console.log('language', i18n.language);
   config.headers['x-Language'] = i18n.language || 'vi';
 
-  if (token) {
-    console.log('token', token);
+  if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  if (config.url?.startsWith('/v1/user-data/incidents')) return config;
   
   getCurrentLocation().then((location) => {
     if (location) {
@@ -153,6 +154,7 @@ const MAX_RETRY_ATTEMPTS = 2;
 
 const shouldRetry = (error: any, retryCount: number) => {
   if (retryCount >= MAX_RETRY_ATTEMPTS) return false;
+  if (error.config?.method !== 'get') return false;
   if (error.response?.status === 422) return false;
   if (error.response?.status === 403) return false;
   return (
@@ -170,6 +172,9 @@ api.interceptors.response.use(
   },
   async (error: any) => {
     const config = error.config;
+    if (!config || axios.isCancel(error) || config.url?.startsWith('/v1/auth/') || config.url?.startsWith('/v1/user-data/incidents')) {
+      return Promise.reject(error);
+    }
     
     config.retryCount = config.retryCount || 0;
     

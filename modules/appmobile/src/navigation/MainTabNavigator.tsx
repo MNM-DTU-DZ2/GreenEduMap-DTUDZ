@@ -32,8 +32,6 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { theme } from '../theme/colors';
 import { RootStackParamList } from './types';
-import { useAuth } from '../contexts/AuthContext';
-import { useTranslation } from '../hooks/useTranslation';
 
 import AlertDemoScreen from '../screens/AlertDemoScreen';
 // ============================================================================
@@ -49,9 +47,10 @@ import OnboardingScreen from '../screens/OnboardingScreen';
 // ============================================================================
 // MAIN TAB SCREENS
 // ============================================================================
-import MapScreen from '../screens/MapScreenMapbox'; // Using Mapbox GL
+import MapScreen, {CityActionsScreen, IncidentLocationScreen} from '../screens/CityMapScreen';
 import LearnScreen from '../screens/LearnScreen';
 import ActionsScreen from '../screens/ActionsScreen';
+import IncidentReportsScreen from '../screens/IncidentReportsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
 // ============================================================================
@@ -77,9 +76,6 @@ const Tab = createBottomTabNavigator<RootStackParamList>();
 // MAIN TABS COMPONENT
 // ============================================================================
 const MainTabs = () => {
-  const { userRole } = useAuth();
-  const { t } = useTranslation();
-
   const tabScreenOptions = {
     headerShown: false,
     tabBarActiveTintColor: theme.colors.primary,
@@ -87,20 +83,15 @@ const MainTabs = () => {
     tabBarStyle: {
       backgroundColor: theme.colors.white,
       borderTopColor: theme.colors.border,
-      paddingBottom: 8,
-      paddingTop: 8,
-      height: 60,
       elevation: 8,
       shadowColor: theme.colors.primary,
       shadowOffset: { width: 0, height: -4 },
       shadowOpacity: 0.1,
       shadowRadius: 12,
-      marginBottom: 12,
     },
     tabBarLabelStyle: {
-      fontFamily: theme.typography.fontFamily,
       fontSize: 12,
-      fontWeight: '600' as any,
+      fontWeight: '600' as const,
     },
   };
 
@@ -111,7 +102,7 @@ const MainTabs = () => {
         name="Map"
         component={MapScreen}
         options={{
-          title: 'Map',
+          title: 'Bản đồ',
           tabBarIcon: ({ color, size }) => (
             <Icon name="map-marker-radius" size={size} color={color} />
           ),
@@ -123,7 +114,7 @@ const MainTabs = () => {
         name="Learn"
         component={LearnScreen}
         options={{
-          title: 'Learn',
+          title: 'Học tập',
           tabBarIcon: ({ color, size }) => (
             <Icon name="book-open-variant" size={size} color={color} />
           ),
@@ -135,7 +126,7 @@ const MainTabs = () => {
         name="Actions"
         component={ActionsScreen}
         options={{
-          title: 'Actions',
+          title: 'Hành động',
           tabBarIcon: ({ color, size }) => (
             <Icon name="leaf" size={size} color={color} />
           ),
@@ -147,7 +138,7 @@ const MainTabs = () => {
         name="Profile"
         component={ProfileScreen}
         options={{
-          title: 'Profile',
+          title: 'Hồ sơ',
           tabBarIcon: ({ color, size }) => (
             <Icon name="account" size={size} color={color} />
           ),
@@ -191,6 +182,9 @@ const MainNavigator = () => {
       {/* ========== MAIN APP ========== */}
       <Stack.Group>
         <Stack.Screen name="MainTabs" component={MainTabs} />
+        <Stack.Screen name="CommunityActions" component={CityActionsScreen} />
+        <Stack.Screen name="IncidentReports" component={IncidentReportsScreen} />
+        <Stack.Screen name="IncidentLocation" component={IncidentLocationScreen} />
       </Stack.Group>
 
       {/* ========== PROFILE & SETTINGS ========== */}
@@ -225,7 +219,6 @@ const MainNavigator = () => {
       {/* <Stack.Screen name="AddGreenAction" component={AddGreenActionScreen} /> */}
       {/* <Stack.Screen name="ActionDetail" component={ActionDetailScreen} /> */}
       {/* <Stack.Screen name="ActionHistory" component={ActionHistoryScreen} /> */}
-      {/* <Stack.Screen name="CommunityActions" component={CommunityActionsScreen} /> */}
 
       {/* Settings & Data */}
       {/* <Stack.Screen name="EnvironmentalSettings" component={EnvironmentalSettingsScreen} /> */}

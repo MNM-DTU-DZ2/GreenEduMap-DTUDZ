@@ -16,431 +16,73 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import * as React from 'react';
-import { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  SafeAreaView,
-  Alert,
-  ActivityIndicator,
-  ScrollView,
-  TextInput,
-} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { useNavigation } from '@react-navigation/native';
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from 'react-native-responsive-screen';
-import api from '../utils/Api';
-import { useTranslation } from '../hooks/useTranslation';
+import React, {useState} from 'react';
+import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput} from 'react-native';
+import ScreenInsets from '../component/ScreenInsets';
+import {useAuth} from '../contexts/AuthContext';
+import type {StackScreen} from '../navigation/types';
+import {authService} from '../services/authService';
+import {theme} from '../theme/colors';
 
-
-interface UserProfile {
-  full_name: string;
-  email: string;
-  number_phone: string;
-  address: string;
-  is_ekyc: number;
-  is_active_mail: number;
-  is_active_phone: number;
-  is_open: number;
-  is_level: number;
-}
-
-const EditProfileScreen = () => {
-  const { t } = useTranslation();
-  const navigation = useNavigation();
-  const [loading, setLoading] = useState(true);
+const EditProfileScreen: StackScreen<'EditProfile'> = ({navigation}) => {
+  const {user, getCurrentUser} = useAuth();
+  const [name, setName] = useState(user?.full_name ?? '');
+  const [phone, setPhone] = useState(user?.phone ?? '');
   const [saving, setSaving] = useState(false);
-  const [user, setUser] = useState<UserProfile | null>(null);
-  
-  // Form fields
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
+  const [error, setError] = useState('');
 
-  // Verification statuses
-  const [isEmailVerified, setIsEmailVerified] = useState(false);
-  const [isPhoneVerified, setIsPhoneVerified] = useState(false);
-  const [isEkycVerified, setIsEkycVerified] = useState(false);
-
-  // Form errors
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    fetchUserProfile();
-  }, []);
-
-  const fetchUserProfile = async () => {
-    try {
-      setLoading(true);
-      const response = await api.get('/client/profile');
-      
-      if (response.data.status) {
-        const profileData = response.data.data;
-        setUser(profileData);
-        setFullName(profileData.full_name || '');
-        setEmail(profileData.email || '');
-        setPhone(profileData.number_phone || '');
-        setAddress(profileData.address || '');
-        
-        // Check verification statuses
-        setIsEmailVerified(profileData.is_active_mail === 1);
-        setIsPhoneVerified(profileData.is_active_phone === 1);
-        setIsEkycVerified(profileData.is_ekyc === 1);
-      }
-    } catch (error) {
-      console.log('Error fetching profile:', error);
-      Alert.alert('Error', 'Cannot load profile information');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const validateForm = () => {
-    const newErrors: Record<string, string> = {};
-
-    // Only validate full name if not eKYC verified
-    if (!isEkycVerified) {
-      if (!fullName.trim()) {
-        newErrors.full_name = t('editProfile.fullNameRequired');
-      } else if (fullName.trim().length < 2) {
-        newErrors.full_name = t('editProfile.fullNameMinLength');
-      }
-    }
-
-    if (!address.trim()) {
-      newErrors.address = t('editProfile.addressRequired');
-    }
-
-    // Only validate email if not verified and has value
-    if (!isEmailVerified && email.trim()) {
-      if (!/\S+@\S+\.\S+/.test(email.trim())) {
-        newErrors.email = t('editProfile.validEmail');
-      }
-    }
-
-    // Only validate phone if not verified and has value
-    if (!isPhoneVerified && phone.trim()) {
-      if (!/^[0-9+().\-\s]{7,15}$/.test(phone.trim())) {
-        newErrors.number_phone = t('editProfile.validPhone');
-      }
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSave = async () => {
-    const isValid = validateForm();
-    if (!isValid) {
+  async function save() {
+    if (!user || saving) return;
+    const fullName = name.trim();
+    const phoneNumber = phone.trim();
+    if (fullName.length < 2) {
+      setError('Họ và tên cần ít nhất 2 ký tự.');
       return;
     }
-
+    if (phoneNumber && !/^[0-9+().\-\s]{7,20}$/.test(phoneNumber)) {
+      setError('Vui lòng kiểm tra số điện thoại.');
+      return;
+    }
+    setError('');
     setSaving(true);
     try {
-      const updateData: any = {
-        address: address.trim(),
-      };
-
-      // Only include full name if not eKYC verified
-      if (!isEkycVerified) {
-        updateData.full_name = fullName.trim();
-      }
-
-      // Only include email if not verified
-      if (!isEmailVerified && email.trim()) {
-        updateData.email = email.trim();
-      }
-
-      // Only include phone if not verified
-      if (!isPhoneVerified && phone.trim()) {
-        updateData.number_phone = phone.trim();
-      }
-
-      const response = await api.post('/client/update-profile', updateData);
-      
-      if (response.data.status) {
-        Alert.alert(t('common.success'), t('editProfile.updateSuccess'), [
-          {
-            text: t('common.confirm'),
-            onPress: () => navigation.goBack()
-          }
-        ]);
-      } else {
-        Alert.alert(t('common.error'), response.data.message || t('editProfile.updateFailed'));
-      }
-    } catch (error: any) {
-      console.log('Update profile error:', error);
-      if (error.response?.data?.errors) {
-        const newErrors: Record<string, string> = {};
-        Object.keys(error.response.data.errors).forEach(field => {
-          newErrors[field] = error.response.data.errors[field][0];
-        });
-        setErrors(newErrors);
-      } else {
-        let errorMessage = t('editProfile.updateFailed');
-        if (error.response?.data?.message) {
-          errorMessage = error.response.data.message;
-        }
-        Alert.alert(t('common.error'), errorMessage);
-      }
+      await authService.updateProfile({full_name: fullName, phone: phoneNumber});
+      await getCurrentUser();
+      navigation.goBack();
+    } catch {
+      setError('Chưa lưu được hồ sơ. Vui lòng thử lại.');
     } finally {
       setSaving(false);
     }
-  };
-
-  const updateFormData = (key: string, value: string) => {
-    switch (key) {
-      case 'full_name':
-        setFullName(value);
-        break;
-      case 'email':
-        setEmail(value);
-        break;
-      case 'number_phone':
-        setPhone(value);
-        break;
-      case 'address':
-        setAddress(value);
-        break;
-    }
-    
-    if (errors[key]) {
-      setErrors(prev => ({ ...prev, [key]: '' }));
-    }
-  };
-
-  const renderInputField = (
-    fieldKey: string,
-    label: string,
-    value: string,
-    placeholder: string,
-    isVerified: boolean,
-    keyboardType: 'default' | 'email-address' | 'phone-pad' = 'default'
-  ) => (
-    <View style={styles.inputGroup}>
-      <View style={styles.labelContainer}>
-        <Text style={styles.label}>{label}</Text>
-        {isVerified && (
-          <View style={styles.verifiedBadge}>
-            <Icon name="check-circle" size={14} color="#34C759" />
-            <Text style={styles.verifiedText}>{t('editProfile.verified')}</Text>
-          </View>
-        )}
-      </View>
-      
-      <TextInput
-        style={[
-          styles.input, 
-          errors[fieldKey] && styles.inputError,
-          isVerified && styles.inputDisabled
-        ]}
-        value={value}
-        onChangeText={(text) => updateFormData(fieldKey, text)}
-        placeholder={placeholder}
-        placeholderTextColor="#999"
-        keyboardType={keyboardType}
-        editable={!isVerified}
-      />
-      
-      {errors[fieldKey] && <Text style={styles.errorText}>{errors[fieldKey]}</Text>}
-      
-      {isVerified && (
-        <Text style={styles.disabledText}>
-          {fieldKey === 'full_name' 
-            ? t('editProfile.ekycVerifiedDesc')
-            : t('editProfile.verifiedDesc')
-          }
-        </Text>
-      )}
-    </View>
-  );
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#4A90E2" />
-          <Text style={styles.loadingText}>{t('editProfile.loadingInfo')}</Text>
-        </View>
-      </SafeAreaView>
-    );
   }
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Icon name="arrow-left" size={24} color="#000" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{t('editProfile.title')}</Text>
-        <TouchableOpacity 
-          style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-          onPress={handleSave}
-          disabled={saving}
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color="#4A90E2" />
-          ) : (
-            <Text style={styles.saveText}>Save</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView style={styles.content}>
-        {renderInputField(
-          'full_name',
-          t('editProfile.fullName'),
-          fullName,
-          t('editProfile.enterFullName'),
-          isEkycVerified,
-          'default'
-        )}
-
-        {renderInputField(
-          'email',
-          t('editProfile.email'),
-          email,
-          t('editProfile.enterEmail'),
-          isEmailVerified,
-          'email-address'
-        )}
-
-        {renderInputField(
-          'number_phone',
-          t('editProfile.phone'),
-          phone,
-          t('editProfile.enterPhone'),
-          isPhoneVerified,
-          'phone-pad'
-        )}
-
-        {renderInputField(
-          'address',
-          t('editProfile.address'),
-          address,
-          t('editProfile.enterAddress'),
-          false,
-          'default'
-        )}
-      </ScrollView>
-    </SafeAreaView>
-  );
+  return <ScreenInsets style={styles.screen}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <Pressable accessibilityRole="button" onPress={() => navigation.goBack()}><Text style={styles.link}>Quay lại hồ sơ</Text></Pressable>
+      <Text accessibilityRole="header" style={styles.title}>Chỉnh sửa hồ sơ</Text>
+      <Text style={styles.label}>Email</Text>
+      <Text style={styles.label}>{user?.email ?? 'Phiên đăng nhập đã kết thúc'}</Text>
+      <Text style={styles.label}>Họ và tên</Text>
+      <TextInput accessibilityLabel="Họ và tên" autoComplete="name" value={name} onChangeText={setName} style={styles.input} />
+      <Text style={styles.label}>Số điện thoại</Text>
+      <TextInput accessibilityLabel="Số điện thoại" autoComplete="tel" keyboardType="phone-pad" value={phone} onChangeText={setPhone} style={styles.input} />
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      <Pressable disabled={saving || !user} accessibilityRole="button" onPress={() => void save()} style={styles.button}>
+        {saving ? <ActivityIndicator color={theme.colors.white} /> : <Text style={styles.buttonText}>Lưu hồ sơ</Text>}
+      </Pressable>
+    </ScrollView>
+  </ScreenInsets>;
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E5EA',
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: wp('4.5%'),
-    fontWeight: '600',
-    color: '#000',
-  },
-  saveButton: {
-    padding: 8,
-  },
-  saveText: {
-    fontSize: wp('4%'),
-    color: '#4A90E2',
-    fontWeight: '600',
-  },
-  saveButtonDisabled: {
-    opacity: 0.6,
-  },
-  content: {
-    flex: 1,
-    padding: 16,
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  labelContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  label: {
-    fontSize: wp('3.5%'),
-    color: '#000',
-    fontWeight: '500',
-  },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#34C75915',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    gap: 4,
-  },
-  verifiedText: {
-    fontSize: wp('2.8%'),
-    color: '#34C759',
-    fontWeight: '600',
-  },
-  input: {
-    padding: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E5E5EA',
-    fontSize: wp('4%'),
-    color: '#000',
-  },
-  inputDisabled: {
-    backgroundColor: '#F8F8F8',
-    color: '#999',
-  },
-  inputError: {
-    borderColor: '#FF6B6B',
-    borderWidth: 1,
-  },
-  errorText: {
-    fontSize: wp('3%'),
-    color: '#FF6B6B',
-    marginTop: 4,
-    marginLeft: 4,
-  },
-  disabledText: {
-    fontSize: wp('3%'),
-    color: '#8E8E93',
-    marginTop: 4,
-    fontStyle: 'italic',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: wp('4%'),
-    color: '#666',
-    marginTop: 16,
-  },
+  screen: {flex: 1, backgroundColor: theme.colors.white},
+  content: {padding: 20, gap: 12},
+  link: {color: theme.colors.primary, fontWeight: '600'},
+  title: {fontSize: 26, fontWeight: '700', color: theme.colors.text},
+  label: {fontSize: 16, color: theme.colors.text},
+  input: {padding: 12, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, color: theme.colors.text},
+  error: {color: '#b42318'},
+  button: {alignItems: 'center', backgroundColor: theme.colors.primary, borderRadius: 8, padding: 14},
+  buttonText: {color: theme.colors.white, fontWeight: '700'},
 });
-
 export default EditProfileScreen;

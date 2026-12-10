@@ -30,11 +30,9 @@ import {
 import PublicHeader from "@/components/common/PublicHeader";
 import { MapPin, School, Wind, Zap, TrendingUp, Users, Globe, Lightbulb, Activity, BookOpen, ArrowRight, Map, Brain, MessageCircle, BarChart3, Heart, Sparkles, GraduationCap } from "lucide-react";
 import maplibregl from "maplibre-gl";
+import { vietnamBasemapUrl } from "@/lib/map-config";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-// MapTiler configuration
-const MAPTILER_API_KEY = process.env.NEXT_PUBLIC_MAPTILER_API_KEY || "dpmkld1oGcbPpGtsRgKX";
-const MAPTILER_STYLE = `https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_API_KEY}`;
 
 // Mock data for preview - Enhanced with more realistic data
 const previewData = {
@@ -136,7 +134,7 @@ export default function HomePage() {
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: MAPTILER_STYLE,
+      style: vietnamBasemapUrl,
       center: [106.6297, 10.8231], // TP.HCM
       zoom: 10.5,
       pitch: 35,
