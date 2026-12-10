@@ -31,6 +31,11 @@ export async function middleware(request: NextRequest) {
     pathname === "/actions" || 
     pathname === "/feedback" || 
     pathname === "/stats" ||
+    pathname === "/api/smart-campus" ||
+    pathname === "/api/city-map" ||
+    pathname === "/api/vietnam-basemap" ||
+    pathname === "/api/incidents/public" ||
+    /^\/api\/incidents\/public\/[0-9a-f-]{36}\/photo$/i.test(pathname) ||
     pathname.startsWith("/api/auth");
 
   if (isPublicRoute) {
@@ -54,7 +59,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Role-based access control
-  const userRole = payload.vai_tro as string;
+  const userRole = payload.vai_tro ?? payload.role ?? "";
   console.log("Middleware - User role:", userRole);
   console.log("Middleware - Current pathname:", pathname);
 

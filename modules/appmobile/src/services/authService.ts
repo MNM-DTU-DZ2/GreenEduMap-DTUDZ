@@ -17,7 +17,7 @@
  */
 
 import api from '../utils/Api';
-import { LoginRequest, LoginResponse, RegisterRequest, User, ChangePasswordRequest, ResetPasswordRequest, UpdateProfileRequest, ApiResponse } from '../types/api';
+import { LoginRequest, LoginResponse, RegisterRequest, User, ChangePasswordRequest, ResetPasswordRequest, UpdateProfileRequest } from '../types/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const TOKEN_KEY = '@auth_token';
@@ -31,64 +31,34 @@ export const authService = {
 
     login: async (credentials: LoginRequest): Promise<LoginResponse> => {
         try {
-            const response = await api.post<ApiResponse<LoginResponse>>('/auth/login', credentials);
-
-            if (!response.data.success) {
-                throw new Error(response.data.message || 'Đăng nhập thất bại');
-            }
-
-            const data = response.data.data;
-            if (data.access_token) {
-                await AsyncStorage.setItem(TOKEN_KEY, data.access_token);
-            }
-            if (data.refresh_token) {
-                await AsyncStorage.setItem(REFRESH_TOKEN_KEY, data.refresh_token);
-            }
-            if (data.user) {
-                await AsyncStorage.setItem(USER_KEY, JSON.stringify(data.user));
-            }
+            const response = await api.post<Omit<LoginResponse, 'user'>>('/v1/auth/login', { ...credentials, email: credentials.email.trim() });
+            const tokens = response.data;
+            const profile = await api.get<User>('/v1/auth/me', {
+                headers: { Authorization: `Bearer ${tokens.access_token}` },
+            });
+            const data = { ...tokens, user: profile.data };
+            await AsyncStorage.multiSet([
+                [TOKEN_KEY, data.access_token],
+                [REFRESH_TOKEN_KEY, data.refresh_token],
+                [USER_KEY, JSON.stringify(data.user)],
+            ]);
 
             return data;
         } catch (error) {
-            console.error('Login error:', error);
             throw error;
         }
     },
 
     register: async (data: RegisterRequest): Promise<LoginResponse> => {
-        try {
-            const response = await api.post<ApiResponse<LoginResponse>>('/auth/register', data);
-
-            if (!response.data.success) {
-                throw new Error(response.data.message || 'Đăng ký thất bại');
-            }
-
-            const responseData = response.data.data;
-            if (responseData.access_token) {
-                await AsyncStorage.setItem(TOKEN_KEY, responseData.access_token);
-            }
-            if (responseData.refresh_token) {
-                await AsyncStorage.setItem(REFRESH_TOKEN_KEY, responseData.refresh_token);
-            }
-            if (responseData.user) {
-                await AsyncStorage.setItem(USER_KEY, JSON.stringify(responseData.user));
-            }
-
-            return responseData;
-        } catch (error) {
-            console.error('Register error:', error);
-            throw error;
-        }
+        const email = data.email.trim();
+        await api.post<User>('/v1/auth/register', { ...data, email });
+        return authService.login({ email, password: data.password }).catch(() => {
+            throw new Error('Tài khoản đã được tạo. Vui lòng quay lại đăng nhập.');
+        });
     },
 
     logout: async (): Promise<void> => {
-        try {
-            await api.post('/auth/logout');
-        } catch (error) {
-            // Ignore error on logout
-        } finally {
-            await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY, REFRESH_TOKEN_KEY]);
-        }
+        await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY, REFRESH_TOKEN_KEY, 'token']);
     },
 
     // ============================================================================
@@ -96,21 +66,18 @@ export const authService = {
     // ============================================================================
 
     getProfile: async (): Promise<User> => {
-        const response = await api.get<ApiResponse<User>>('/auth/me');
-        return response.data.data;
+        const response = await api.get<User>('/v1/auth/me').catch(async error => {
+            if (error.response?.status !== 401 || !(await AsyncStorage.getItem(REFRESH_TOKEN_KEY))) throw error;
+            const token = await authService.refreshToken();
+            return api.get<User>('/v1/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+        });
+        return response.data;
     },
 
     updateProfile: async (data: UpdateProfileRequest): Promise<User> => {
-        const response = await api.put<ApiResponse<User>>('/auth/profile', data);
-        console.log('Update profile response:', response.data);
-
-        if (response.data.success && response.data.data) {
-            // Update stored user data
-            await AsyncStorage.setItem(USER_KEY, JSON.stringify(response.data.data));
-            return response.data.data;
-        }
-
-        throw new Error('Cập nhật thông tin thất bại');
+        const response = await api.patch<User>('/v1/auth/profile', data);
+        await AsyncStorage.setItem(USER_KEY, JSON.stringify(response.data));
+        return response.data;
     },
 
     // ============================================================================
@@ -132,16 +99,16 @@ export const authService = {
             throw new Error('No refresh token available');
         }
 
-        const response = await api.post<ApiResponse<{ token: string; refreshToken?: string }>>('/auth/refresh', {
+        const response = await api.post<Omit<LoginResponse, 'user'>>('/v1/auth/refresh', {
             refresh_token: refreshToken
         });
 
-        if (response.data.success && response.data.data.token) {
-            await AsyncStorage.setItem(TOKEN_KEY, response.data.data.token);
-            if (response.data.data.refreshToken) {
-                await AsyncStorage.setItem(REFRESH_TOKEN_KEY, response.data.data.refreshToken);
+        if (response.data.access_token) {
+            await AsyncStorage.setItem(TOKEN_KEY, response.data.access_token);
+            if (response.data.refresh_token) {
+                await AsyncStorage.setItem(REFRESH_TOKEN_KEY, response.data.refresh_token);
             }
-            return response.data.data.token;
+            return response.data.access_token;
         }
 
         throw new Error('Làm mới token thất bại');

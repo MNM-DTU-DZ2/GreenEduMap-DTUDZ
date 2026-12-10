@@ -39,7 +39,7 @@ export default function ReviewForm({ schoolId, onReviewSubmitted }: ReviewFormPr
     // Auto-fill username if user is authenticated
     useEffect(() => {
         if (isAuthenticated && user) {
-            setUserName(user.full_name || user.username);
+            setUserName(user.full_name || user.username || user.email);
         }
     }, [isAuthenticated, user]);
 

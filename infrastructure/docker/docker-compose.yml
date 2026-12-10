@@ -168,7 +168,7 @@ services:
       - greenedumap-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/health', timeout=5).close()"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -236,7 +236,7 @@ services:
       - greenedumap-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=5).close()"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -296,6 +296,25 @@ services:
     build:
       context: ../../modules/education-service
       dockerfile: Dockerfile
+    container_name: greenedumap-education-service
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-greenedumap}
+      HOST: 0.0.0.0
+      PORT: 8000
+      DEBUG: ${DEBUG:-true}
+      CORS_ORIGINS: '["http://localhost:3000","http://localhost:8000"]'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - greenedumap-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=5).close()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   # Data Ingestion Service - Fetches real-time data from OpenWeatherMap
   data-ingestion-service:
@@ -304,7 +323,7 @@ services:
       dockerfile: Dockerfile
     container_name: greenedumap-data-ingestion
     environment:
-      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-14beef0ff70a6296493bea7c2ef80cf8}
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-greenedumap}
       UPDATE_INTERVAL_MINUTES: ${UPDATE_INTERVAL_MINUTES:-3}
     depends_on:
@@ -366,7 +385,7 @@ services:
       - greenedumap-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8009/health"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8009/health', timeout=5).close()"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -381,16 +400,21 @@ services:
       context: ../../modules/web-app
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:${API_GATEWAY_PORT:-4500}}
+        NEXT_PUBLIC_MAPTILER_API_KEY: ${NEXT_PUBLIC_MAPTILER_API_KEY:-}
     container_name: greenedumap-web-app
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      INTERNAL_API_URL: http://api-gateway:8000
+      JWT_SECRET: ${JWT_SECRET_KEY:-your-super-secret-key-change-this-in-production-min-32-chars}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:${API_GATEWAY_PORT:-4500}}
       NEXT_PUBLIC_MAPTILER_API_KEY: ${NEXT_PUBLIC_MAPTILER_API_KEY:-dpmkld1oGcbPpGtsRgKX}
       NEXT_PUBLIC_APP_NAME: GreenEduMap
       NEXT_PUBLIC_ENABLE_AI: "true"
       NODE_ENV: production
     ports:
       - "${WEB_APP_PORT:-4501}:3000"
+    volumes:
+      - ../../modules/web-app/public/data/cities:/app/public/data/cities:ro
     depends_on:
       api-gateway:
         condition: service_healthy

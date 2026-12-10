@@ -81,7 +81,7 @@ export function hasRouteAccess(userRole: string | UserRole, pathname: string): b
   
   // Public routes (accessible to all authenticated users)
   const publicRoutes = ["/", "/map", "/actions", "/feedback", "/stats", "/chat", "/recommendations"];
-  if (publicRoutes.includes(pathname) || publicRoutes.some(route => pathname.startsWith(route))) {
+  if (publicRoutes.includes(pathname) || publicRoutes.some(route => route !== "/" && pathname.startsWith(`${route}/`))) {
     return true;
   }
   

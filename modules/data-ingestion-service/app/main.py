@@ -37,9 +37,10 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # Configuration
-OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY", "14beef0ff70a6296493bea7c2ef80cf8")
+OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY", "").strip()
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@postgres:5432/greenedumap")
 UPDATE_INTERVAL_MINUTES = int(os.getenv("UPDATE_INTERVAL_MINUTES", "3"))
 
@@ -219,8 +220,11 @@ class OpenWeatherFetcher:
             )
             response.raise_for_status()
             return response.json()
-        except Exception as e:
-            logger.error(f"Error fetching weather for ({lat}, {lon}): {e}")
+        except httpx.HTTPStatusError as error:
+            logger.warning("OpenWeather weather request returned HTTP %s", error.response.status_code)
+            return None
+        except (httpx.RequestError, ValueError) as error:
+            logger.warning("OpenWeather weather response failed: %s", type(error).__name__)
             return None
     
     async def fetch_air_quality(self, lat: float, lon: float) -> Dict:
@@ -236,8 +240,11 @@ class OpenWeatherFetcher:
             )
             response.raise_for_status()
             return response.json()
-        except Exception as e:
-            logger.error(f"Error fetching AQI for ({lat}, {lon}): {e}")
+        except httpx.HTTPStatusError as error:
+            logger.warning("OpenWeather air quality request returned HTTP %s", error.response.status_code)
+            return None
+        except (httpx.RequestError, ValueError) as error:
+            logger.warning("OpenWeather air quality response failed: %s", type(error).__name__)
             return None
     
     async def close(self):
@@ -362,7 +369,10 @@ async def fetch_and_save_all_data():
 async def main():
     """Main function to run the scheduler"""
     logger.info("🚀 Starting Data Ingestion Service")
-    logger.info(f"📡 OpenWeatherMap API Key: {OPENWEATHER_API_KEY[:10]}...")
+    if not OPENWEATHER_API_KEY:
+        logger.warning("OPENWEATHER_API_KEY is missing; OpenWeather ingestion is paused until configured.")
+        while True:
+            await asyncio.sleep(60)
     logger.info(f"⏱️  Update interval: {UPDATE_INTERVAL_MINUTES} minutes")
     logger.info(f"📍 Location strategy: {LOCATION_STRATEGY}")
     

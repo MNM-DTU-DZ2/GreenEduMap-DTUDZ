@@ -95,14 +95,12 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
       });
 
       if (result.success) {
-        console.log('Login successful:', result);
         // Login successful - navigate to main tabs
-        navigation.navigate('MainTabs');
+        navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
       } else {
         // Handle errors
         if (result.errors) {
-          console.log('Login errors:', result.errors);
-          setErrors(result.errors);
+          setErrors({email: result.errors.identifier, password: result.errors.password});
         } else if (result.error) {
           AlertService.error(
             'Đăng nhập thất bại',
