@@ -77,9 +77,16 @@ export default function LearnScreen() {
   useEffect(() => {
     if (status !== 'loading') return;
     const controller = new AbortController();
-    api.get<Course[]>('/v1/green-courses', {signal: controller.signal}).then(({data}) => {
+    Promise.allSettled([
+      api.get<Course[]>('/v1/green-courses', {signal: controller.signal}),
+      api.get<Array<Course & {lessons: string[]}>>('/v1/user-data/published-courses', {signal: controller.signal}),
+    ]).then(([legacy, school]) => {
       if (controller.signal.aborted) return;
-      setCourses(data.filter(course => course.is_public));
+      if (legacy.status === 'rejected' && school.status === 'rejected') throw new Error();
+      const published = school.status === 'fulfilled' ? school.value.data.map(({lessons, ...entry}) => ({
+        ...entry, is_public: true, description: [entry.description, ...lessons.map((body, i) => 'Bài ' + (i + 1) + '\n' + body)].join('\n\n'),
+      })) : [];
+      setCourses([...published, ...(legacy.status === 'fulfilled' ? legacy.value.data.filter(course => course.is_public) : [])]);
       setStatus('ready');
     }).catch(() => {
       if (!controller.signal.aborted) setStatus('error');

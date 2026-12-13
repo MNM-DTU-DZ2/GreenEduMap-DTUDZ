@@ -16,9 +16,10 @@ import api from '../utils/Api';
 
 const endpoint = '/v1/user-data/incidents';
 const categories = {
+  traffic: 'Ùn tắc giao thông',
   rain: 'Mưa', flood: 'Ngập nước', waste: 'Rác thải', pollution: 'Ô nhiễm', infrastructure: 'Hạ tầng', other: 'Sự cố khác',
 };
-const categoryIcons = {rain: 'umbrella', flood: 'waves', waste: 'trash-can-outline', pollution: 'weather-windy', infrastructure: 'road-variant', other: 'alert-circle-outline'};
+const categoryIcons = {traffic: 'car-multiple', rain: 'umbrella', flood: 'waves', waste: 'trash-can-outline', pollution: 'weather-windy', infrastructure: 'road-variant', other: 'alert-circle-outline'};
 const severityLabels = {low: 'Nhẹ', moderate: 'Trung bình', high: 'Nghiêm trọng', critical: 'Rất nghiêm trọng'};
 type Severity = keyof typeof severityLabels;
 const severityColors: Record<Severity, string> = {low: '#65a30d', moderate: '#d97706', high: '#dc2626', critical: '#831843'};

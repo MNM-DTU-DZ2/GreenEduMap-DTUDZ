@@ -33,6 +33,8 @@ export async function middleware(request: NextRequest) {
     pathname === "/stats" ||
     pathname === "/api/smart-campus" ||
     pathname === "/api/city-map" ||
+    pathname === "/api/published-courses" ||
+    pathname === "/api/traffic" ||
     pathname === "/api/vietnam-basemap" ||
     pathname === "/api/incidents/public" ||
     /^\/api\/incidents\/public\/[0-9a-f-]{36}\/photo$/i.test(pathname) ||

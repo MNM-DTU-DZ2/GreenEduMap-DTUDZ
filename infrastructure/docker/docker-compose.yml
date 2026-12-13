@@ -423,6 +423,7 @@ services:
     container_name: greenedumap-web-app
     environment:
       INTERNAL_API_URL: http://api-gateway:8000
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
       JWT_SECRET: ${JWT_SECRET_KEY:-your-super-secret-key-change-this-in-production-min-32-chars}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:${API_GATEWAY_PORT:-4500}}
       NEXT_PUBLIC_MAPTILER_API_KEY: ${NEXT_PUBLIC_MAPTILER_API_KEY:-dpmkld1oGcbPpGtsRgKX}

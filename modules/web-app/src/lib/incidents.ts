@@ -1,4 +1,5 @@
 export const incidentCategories: Record<string, string> = {
+  traffic: "Ùn tắc giao thông",
   rain: "Mưa", flood: "Ngập nước", waste: "Rác thải", pollution: "Ô nhiễm", infrastructure: "Hạ tầng", other: "Sự cố khác",
 };
 
@@ -11,6 +12,7 @@ export const incidentSeverities = {
 export type IncidentSeverity = keyof typeof incidentSeverities;
 
 export const incidentIcons: Record<string, { color: string; path: string }> = {
+  traffic: { color: "#b45309", path: "M3 17V11L6 5H18L21 11V17H3 M4 11H20 M6 14H8 M16 14H18 M5 17V20 M19 17V20" },
   rain: { color: "#1d4ed8", path: "M3 13a9 9 0 0 1 18 0H3 M12 13v6a2 2 0 0 0 4 0 M12 4V2" },
   flood: { color: "#0369a1", path: "M3 9c2 0 2-2 4-2s3 2 5 2 3-2 5-2 2 2 4 2 M3 14c2 0 2-2 4-2s3 2 5 2 3-2 5-2 2 2 4 2 M3 19c2 0 2-2 4-2s3 2 5 2 3-2 5-2 2 2 4 2" },
   waste: { color: "#15803d", path: "M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7" },

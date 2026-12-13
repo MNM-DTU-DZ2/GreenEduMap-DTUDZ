@@ -133,7 +133,7 @@ export default function ProfilePage() {
                         <div className="text-center py-8">
                             <p className="text-gray-500 mb-4">Bạn chưa có đánh giá nào</p>
                             <Link
-                                href="/schools/map"
+                                href="/map"
                                 className="inline-block px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
                             >
                                 Khám phá trường học
@@ -144,7 +144,7 @@ export default function ProfilePage() {
 
                 {/* Back to Map */}
                 <div className="mt-6 text-center">
-                    <Link href="/schools/map" className="text-green-600 hover:text-green-700">
+                    <Link href="/map" className="text-green-600 hover:text-green-700">
                         ← Quay lại bản đồ
                     </Link>
                 </div>

@@ -23,7 +23,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useAdminSidebar } from "@/context/AdminSidebarContext";
 import { HorizontaLDots } from "@/icons/index";
-import { Brain, Users, Truck, Package, FileText, LayoutDashboard, Building2, User } from "lucide-react";
+import { MapPinned, Brain, Users, Truck, Package, FileText, LayoutDashboard, Building2, User } from "lucide-react";
 import SidebarWidget from "@/layout/SidebarWidget";
 
 type NavItem = {
@@ -34,6 +34,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { name: "Bản đồ chính", href: "/map", icon: MapPinned },
   { name: "Quản lý phường", href: "/admin/wards", icon: Building2 },
   { name: "AI Insights", href: "/admin/ai", icon: Brain },
   { name: "Người dùng", href: "/admin/users", icon: Users },

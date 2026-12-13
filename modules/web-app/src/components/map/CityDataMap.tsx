@@ -7,6 +7,7 @@ import { ChartNoAxesCombined, SlidersHorizontal, X } from "lucide-react";
 import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 import PublicHeader from "@/components/common/PublicHeader";
 import SmartCampusPanel from "@/components/map/SmartCampusPanel";
+import TrafficLayer from "./TrafficLayer";
 import { floodSource } from "@/lib/smart-campus";
 import { vietnamBasemapUrl, vietnamIslandsSource } from "@/lib/map-config";
 import { weatherShade } from "@/lib/weather-areas";
@@ -35,6 +36,8 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const [ready, setReady] = useState(false);
   const mobileEmbed = useMobileEmbed();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [trafficBadge,setTrafficBadge]=useState("Đang kiểm tra");
+  const [traffic, setTraffic] = useState(false);
   const [placeSearch, setPlaceSearch] = useState("");
   const filtersButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -159,6 +162,15 @@ export default function CityDataMap({ onLegacy, embedded }: {
       instance.on("click", (event) => {
         if (!instance.getLayer("city-ward-fill")) return;
         const [incident] = instance.queryRenderedFeatures(event.point, { layers: ["city-incident-points", "city-incident-icons", ...floodLineLayers] });
+        if (!incident && instance.getLayer("traffic-lines")) {
+          const [jam] = instance.queryRenderedFeatures(event.point,{layers:["traffic-lines","traffic-points",...(instance.getLayer("traffic-slow")?["traffic-slow"]:[])]});
+          if (jam) {
+            activePopup.remove().setLngLat(event.lngLat).setText(jam.layer.id==="traffic-slow"
+              ? "Tốc độ ước tính bằng "+Math.round(jam.properties.traffic_level*100)+"% tốc độ khi đường thông thoáng · TomTom"
+              : jam.properties.summary).addTo(instance);
+            return;
+          }
+        }
         const feature = incident ?? instance.queryRenderedFeatures(event.point, { layers: ["city-model-points", "city-model-values", "city-ward-fill", "city-places-points"] })[0];
         if (!feature) { activePopup.remove(); return; }
         if (feature.layer.id === "city-places-points") return;
@@ -230,7 +242,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
         activePopup.remove().setLngLat(anchor).setDOMContent(content).addTo(instance);
       });
       instance.on("click", "city-places-points", (event) => {
-        if (instance.queryRenderedFeatures(event.point, { layers: ["city-incident-points", ...floodLineLayers] }).length) return;
+        if (instance.queryRenderedFeatures(event.point, { layers: ["city-incident-points", ...floodLineLayers, ...(instance.getLayer("traffic-lines") ? ["traffic-lines","traffic-points"] : []), ...(instance.getLayer("traffic-slow")?["traffic-slow"]:[])] }).length) return;
         const feature = event.features?.[0];
         const place = feature?.properties;
         if (!place || feature.geometry.type !== "Point") return;
@@ -318,7 +330,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
         if (!response.ok) throw new Error("Incident feed unavailable");
         const { items }: { items: PublicIncident[] } = await response.json();
         if (signal.aborted) return;
-        setReports(items);
+        setReports(items.filter(item => item.category !== "traffic" || Date.now() - Date.parse(item.created_at) < 3600000));
         setIncidentError(false);
       }).catch(() => {
         if (signal.aborted) return;
@@ -404,6 +416,12 @@ export default function CityDataMap({ onLegacy, embedded }: {
     (map.current?.getSource("city-wards") as maplibregl.GeoJSONSource | undefined)?.setData(boundaries);
   }, [points, metric, config, ready, displayUnit, stops, locations, scope, filter]);
 
+  useEffect(()=>{
+    if (!ready || !isEmbedded) return;
+    const target = locations.find(item=>item.id===filter);
+    map.current?.easeTo({center:target?.coordinates ?? cities[city].center,zoom:target?(scope==="school"?15:12):11});
+  },[ready,filter,isEmbedded,locations,scope,city]);
+
   const universities = places.features.filter(({ properties }) => properties.kind === "university")
     .sort((left, right) => left.properties.name.localeCompare(right.properties.name, "vi"));
   const selectedCampus = universities.find((item) => item.properties.url === university);
@@ -447,6 +465,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const matchingLocations = locations.filter(item => item.id === selected || searchText(item.name).includes(search));
   const matchingUniversities = universities.filter(item => item.properties.url === university || searchText(item.properties.name).includes(search));
 
+
   if (embedded) return <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />;
 
   return (
@@ -472,6 +491,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
           </button>}
           <div>
             <h1 className="text-xl font-bold">Bản đồ môi trường đô thị</h1>
+
             <label className="mt-3 block text-sm font-medium" htmlFor="city-map-city">Thành phố</label>
             <select id="city-map-city" value={city} onChange={(event) => { setCity(event.target.value as CityId); setSeaView(false); }} className="mt-1 w-full rounded border border-gray-300 bg-transparent p-2 dark:bg-gray-900">
               {Object.entries(cities).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
@@ -591,7 +611,11 @@ export default function CityDataMap({ onLegacy, embedded }: {
         </aside>
         <div className={mobileEmbed ? "relative h-full w-full [&_.maplibregl-ctrl-top-right]:top-12!" : "relative order-first h-[50vh] min-w-0 lg:order-none lg:h-full"}>
           <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />
-          {(visibleFlood || incidentError) && <div className="absolute bottom-11 left-2.5 z-10 max-w-[calc(100%-3.5rem)] rounded-lg border bg-white/95 px-3 py-2 text-xs text-slate-900 shadow"
+          {ready && <TrafficLayer map={map.current} city={city} open={traffic} onBadge={setTrafficBadge} onClose={()=>setTraffic(false)}
+            reports={reports.filter(item=>item.category==="traffic")} hiddenReports={!showIncidents || Boolean(incidentCategory && incidentCategory!=="traffic")}
+            enableReports={()=>{setShowIncidents(true);setIncidentCategory("");}} failed={incidentError}/>}
+          <button type="button" aria-expanded={traffic} className="absolute bottom-10 right-2 z-20 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white shadow-lg" onClick={()=>setTraffic(value=>!value)} aria-label="Ùn tắc giao thông">Ùn tắc giao thông <span className="ml-1 rounded-md bg-white/15 px-1.5 py-1 text-xs">{trafficBadge}</span></button>
+          {(visibleFlood || incidentError) && <div className="absolute bottom-24 left-2.5 z-10 max-w-[calc(100%-3.5rem)] rounded-lg border bg-white/95 px-3 py-2 text-xs text-slate-900 shadow"
             style={{borderColor: visibleFlood && !historicalFlood ? floodLevel(visibleFlood).color : "#94a3b8"}} role="status">
             {visibleFlood ? <>
               <div className="flex items-baseline gap-2">

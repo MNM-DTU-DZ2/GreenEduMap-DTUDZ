@@ -126,7 +126,7 @@ export default function AdminIncidents() {
           <p className="text-sm">{incidentCategories[item.category]} · {item.severity ? incidentSeverities[item.severity].label : "Chưa xếp mức"} · {new Date(item.created_at).toLocaleString("vi-VN")}</p>
           <p className="my-2 whitespace-pre-wrap break-words">{item.description}</p>
           <p className="text-sm">Vĩ độ {item.latitude.toFixed(6)} · Kinh độ {item.longitude.toFixed(6)} · GPS ±{Math.round(item.accuracy)} m</p>
-          <a className="text-sm underline" href={`https://www.openstreetmap.org/?mlat=${item.latitude}&mlon=${item.longitude}#map=17/${item.latitude}/${item.longitude}`} target="_blank" rel="noreferrer">Kiểm tra vị trí trên bản đồ</a>
+          <a className="text-sm underline" href={`/map?lat=${item.latitude}&lng=${item.longitude}`} target="_blank" rel="noreferrer">Kiểm tra vị trí trên bản đồ</a>
           {item.reason && <p className="text-sm">Ghi chú duyệt · {item.reason}</p>}
           {item.flood_road && <p className="text-sm">Đường đã đối chiếu · {item.flood_road}</p>}
           {item.flood_confirmed_at && <p className="text-sm">Xác nhận ngập gần nhất · {new Date(item.flood_confirmed_at).toLocaleString("vi-VN", {timeZone: "Asia/Ho_Chi_Minh"})}</p>}

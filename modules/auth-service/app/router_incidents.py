@@ -20,7 +20,7 @@ from app.models_user_data import UserContribution
 
 router = APIRouter(prefix="/api/v1/user-data/incidents", tags=["Incidents"])
 INCIDENT_TYPE = "incident_report"
-CATEGORIES = Literal["rain", "flood", "waste", "pollution", "infrastructure", "other"]
+CATEGORIES = Literal["rain", "flood", "waste", "pollution", "infrastructure", "traffic", "other"]
 SEVERITIES = Literal["low", "moderate", "high", "critical"]
 incident_rows = select(UserContribution).where(UserContribution.type == INCIDENT_TYPE)
 incident_list = select(

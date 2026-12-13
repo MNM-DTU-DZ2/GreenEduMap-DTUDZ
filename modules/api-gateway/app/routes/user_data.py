@@ -13,6 +13,21 @@ from uuid import UUID
 router = APIRouter(prefix="/api/v1/user-data", tags=["User Data"])
 
 
+@router.get("/school")
+async def school_data(request: Request):
+    return await proxy_to_auth(request, "GET", "/school", params=dict(request.query_params))
+
+
+@router.post("/school")
+async def save_school_item(request: Request, body: dict):
+    return await proxy_to_auth(request, "POST", "/school", body=body)
+
+
+@router.get("/published-courses")
+async def published_courses(request: Request):
+    return await proxy_to_auth(request, "GET", "/published-courses")
+
+
 @router.get("/admin/{view}")
 async def admin_data(request: Request, view: str):
     if view not in {"overview", "users", "logs"}:

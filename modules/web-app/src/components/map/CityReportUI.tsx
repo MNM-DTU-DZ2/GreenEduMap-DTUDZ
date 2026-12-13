@@ -1,6 +1,6 @@
 import { cities, metrics, type CityId, type Metric } from "@/lib/city-map";
 
-export const reportCard = "min-w-0 rounded-xl border border-gray-200 bg-white p-5 shadow-lg dark:border-gray-700 dark:bg-gray-800";
+export const reportCard = "min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800";
 export const reportSelect = "mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:bg-gray-900";
 
 export function CitySelector({city, onChange}: {city: CityId; onChange: (city: CityId) => void}) {
@@ -14,16 +14,16 @@ export function CitySelector({city, onChange}: {city: CityId; onChange: (city: C
 export function MetricSelector({metric, onChange}: {metric: Metric; onChange: (metric: Metric) => void}) {
   return <label className="block text-sm font-semibold">Chỉ số hiển thị
     <select className={reportSelect} value={metric} onChange={event => onChange(event.target.value as Metric)}>
-      {Object.entries(metrics).map(([id, entry]) => <option key={id} value={id}>{entry.label}</option>)}
+      {Object.entries(metrics).map(([id, entry]) => <option key={id} value={id}>{id==="precipitation"?"Lượng mưa (15 phút)":entry.label}</option>)}
     </select>
   </label>;
 }
 
 export function ReportCards({items, columns}: {items: [string, string][]; columns: "lg:grid-cols-4" | "lg:grid-cols-5"}) {
-  return <div className={`mb-6 grid gap-4 sm:grid-cols-2 ${columns}`}>
+  return <div className={`mb-6 grid grid-cols-2 gap-3 ${columns}`}>
     {items.map(([label,value]) => <div key={label} className={reportCard}>
       <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{label}</p>
-      <p className="mt-2 text-3xl font-bold">{value}</p>
+      <p className="mt-2 break-words text-2xl font-bold">{value}</p>
     </div>)}
   </div>;
 }

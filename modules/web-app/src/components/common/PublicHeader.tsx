@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { usePathname } from "next/navigation";
+import { normalizeRole } from "@/lib/redirect";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMobileEmbed } from "@/hooks/useMobileEmbed";
 
@@ -42,6 +43,7 @@ export default function PublicHeader() {
     };
   }, []);
 
+  const role = user && normalizeRole(user.vai_tro || user.role);
   const navItems = [
     { name: "Bản đồ", href: "/map" },
     { name: "Hành động xanh", href: "/actions" },
@@ -68,6 +70,7 @@ export default function PublicHeader() {
               <img src="/images/logo/logo.svg" alt="GreenEduMap Logo" className="h-8 w-auto" />
             </motion.div>
           </Link>
+          {pathname!=="/map" && <Link href="/map" className="text-sm font-semibold md:hidden">Bản đồ</Link>}
           <div className="hidden gap-8 md:flex">
             {navItems.map((item, index) => (
               <motion.a
@@ -96,8 +99,8 @@ export default function PublicHeader() {
             transition={{ delay: 0.3 }}
           >
             {!isLoading && (user ? (
-              <Link href="/profile" className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200">
-                Hồ sơ
+              <Link href={role==="admin"?"/admin/dashboard":role==="school"?"/school/dashboard":"/profile"} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+                {role==="admin"?"Quản trị":role==="school"?"Nhà trường":"Hồ sơ"}
               </Link>
             ) : <>
             <Link
