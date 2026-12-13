@@ -1,4 +1,4 @@
-# [Unreleased](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/compare/v1.2.0...cf899a27bca9b29759d97794a3ae3d7028381954) (2026-12-13)
+# [Unreleased](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/compare/v1.2.0...d8096ae404e90e846df50b23fb6817002fff0844) (2026-12-13)
 
 
 ### Bug Fixes
@@ -29,6 +29,7 @@
 * **deploy:** add VPS deployment scripts and database seeding ([7c6c617](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/7c6c617253f1bfbcae02ab1c8e6b336234e30dbe))
 * improve incident alerts and admin data ([cf899a2](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/cf899a27bca9b29759d97794a3ae3d7028381954))
 * Integrate HCMC data and fix map display issues ([b687b99](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/b687b993f03dd811333c40fc075c92d4400b395c))
+* integrate live traffic on the main map, school activities and courses, registration and city reports ([d8096ae](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/d8096ae404e90e846df50b23fb6817002fff0844))
 * integrate real API data ([d423b5d](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/d423b5d750393f7e7bc1bc4872b915a315a11d2f))
 * **map:** integrate real API data and fix service endpoints ([adbe432](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/adbe4328dafd3d32069f19d234c1aaae4a1b9bd4))
 * **map:** integrate real API data and fix service endpoints ([f5f9c21](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/f5f9c21e11472d53bbf1f11a2d7da473b39b197f))
