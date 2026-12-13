@@ -1,320 +1,59 @@
-/*
- * GreenEduMap-DTUDZ - Open Data Platform for Green Urban Development
- * Copyright (C) 2025 DTU-DZ2 Team
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
-
 "use client";
 
-import { useRequests } from "@/hooks/useRequests";
-import { useResources } from "@/hooks/useResources";
-import { useDistributions } from "@/hooks/useDistributions";
-import { useCenters } from "@/hooks/useCenters";
-import { useUsers } from "@/hooks/useUsers";
-import { useAIPredictions } from "@/hooks/useAI";
-import SummaryCards from "@/components/relief/SummaryCards";
-import MapView from "@/components/relief/MapView";
-import ReliefCard from "@/components/relief/ReliefCard";
-import AdminLoading from "@/components/admin/AdminLoading";
+import Link from "next/link";
+import { ClipboardList, Clock3, MapPin, Users } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import AdminStatsCard from "@/components/admin/AdminStatsCard";
-import ReliefPriorityChart from "@/components/charts/ReliefPriorityChart";
-import DistributionStatusChart from "@/components/charts/DistributionStatusChart";
-import ResourceTypeChart from "@/components/charts/ResourceTypeChart";
-import ChartTab from "@/components/common/ChartTab";
-import Badge from "@/components/ui/badge/Badge";
-import {
-  translatePriority,
-  translateRequestStatus,
-  translateDistributionStatus,
-  getPriorityColor,
-  getDistributionStatusColor,
-} from "@/lib/translations";
-import {
-  TrendingUp,
-  TrendingDown,
-  AlertTriangle,
-  CheckCircle,
-  Clock,
-  MapPin,
-  Users,
-  Package,
-  Truck,
-  Brain
-} from "lucide-react";
+import AdminDataTable from "@/components/admin/AdminDataTable";
+import { DataNotice, dateLabel, incidentStatuses, roleLabels, useAdminData, type Overview } from "@/components/admin/AdminLiveData";
+
+const columns = [
+  { key: "title", label: "Báo cáo" },
+  { key: "status", label: "Trạng thái", render: (status: string) => incidentStatuses[status] ?? status },
+  { key: "created_at", label: "Thời gian gửi", render: dateLabel },
+];
 
 export default function DashboardPage() {
-  const { data: requestsData, isLoading: requestsLoading } = useRequests();
-  const { data: resourcesData, isLoading: resourcesLoading } = useResources();
-  const { data: distributionsData, isLoading: distributionsLoading } = useDistributions();
-  const { data: centersData, isLoading: centersLoading } = useCenters();
-  const { data: usersData, isLoading: usersLoading } = useUsers();
-  const { data: aiData, isLoading: aiLoading } = useAIPredictions();
+  const { data, error, isPending, isFetching, refetch } = useAdminData<Overview>("overview");
+  const totalUsers = Object.values(data?.roles ?? {}).reduce((sum, count) => sum + count, 0);
+  const totalReports = Object.values(data?.incident_statuses ?? {}).reduce((sum, count) => sum + count, 0);
 
-  if (requestsLoading || resourcesLoading || distributionsLoading || centersLoading || usersLoading) {
-    return <AdminLoading variant="page" label="Đang tải dữ liệu tổng quan..." />;
-  }
-
-  const requests = (requestsData as any)?.request || [];
-  const resources = (resourcesData as any)?.resource || [];
-  const distributions = (distributionsData as any)?.distribution || [];
-  const centers = (centersData as any)?.centers || [];
-  const users = (usersData as any)?.user || [];
-  const predictions = (aiData as any)?.predictions || [];
-
-  // Calculate comprehensive stats
-  const stats = {
-    total_requests: requests.length,
-    total_resources: resources.length,
-    total_distributions: distributions.length,
-    urgent_requests: requests.filter((r: any) => r.do_uu_tien === "cao").length,
-  };
-
-  // Calculate additional metrics
-  const completedDistributions = distributions.filter((d: any) => d.trang_thai === "hoan_thanh").length;
-  const completionRate = distributions.length > 0 ? Math.round((completedDistributions / distributions.length) * 100) : 0;
-  const activeVolunteers = users.filter((u: any) => u.vai_tro === "tinh_nguyen_vien").length;
-  const totalCenters = centers.length;
-
-  // Prepare map markers
-  const mapMarkers = requests
-    .filter((r: any) => r.vi_do && r.kinh_do)
-    .map((r: any) => ({
-      id: r.id,
-      latitude: parseFloat(r.vi_do),
-      longitude: parseFloat(r.kinh_do),
-      title: r.loai_yeu_cau,
-      type: "request" as const,
-      priority: r.do_uu_tien,
-      status: r.trang_thai,
-      personCount: r.so_nguoi,
-      description: r.mo_ta,
-    }));
-
-  // Generate chart data for requests by priority
-  const priorityData = {
-    categories: ["Thấp", "Trung bình", "Cao"],
-    data: [
-      requests.filter((r: any) => r.do_uu_tien === "thap").length,
-      requests.filter((r: any) => r.do_uu_tien === "trung_binh").length,
-      requests.filter((r: any) => r.do_uu_tien === "cao").length,
-    ]
-  };
-
-  // Generate chart data for distributions by status
-  const statusData = {
-    categories: ["Chuẩn bị", "Vận chuyển", "Đang giao", "Hoàn thành"],
-    data: [
-      distributions.filter((d: any) => d.trang_thai === "dang_chuan_bi").length,
-      distributions.filter((d: any) => d.trang_thai === "dang_van_chuyen").length,
-      distributions.filter((d: any) => d.trang_thai === "dang_giao").length,
-      distributions.filter((d: any) => d.trang_thai === "hoan_thanh").length,
-    ]
-  };
-
-  // Generate chart data for resources by type
-  const resourceTypes = [...new Set(resources.map((r: any) => r.loai))];
-  const resourceData = {
-    categories: resourceTypes,
-    data: resourceTypes.map(type =>
-      resources.filter((r: any) => r.loai === type).length
-    )
-  };
-
-  // Recent activity data
-  const recentRequests = requests.slice(0, 5);
-  const recentDistributions = distributions.slice(0, 5);
-
-  return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title="Dashboard"
-        description="Tổng quan hệ thống cứu trợ thảm họa"
-      />
-
-      {/* Summary cards */}
-      <SummaryCards stats={stats} />
-
-      {/* Additional metrics cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <AdminStatsCard
-          title="Tỷ lệ hoàn thành"
-          value={`${completionRate}%`}
-          icon={CheckCircle}
-          color="green"
-          trend={{ value: 12, isPositive: true }}
-          description="Tăng so với tháng trước"
-        />
-
-        <AdminStatsCard
-          title="Tình nguyện viên"
-          value={activeVolunteers}
-          icon={Users}
-          color="blue"
-          trend={{ value: 8, isPositive: true }}
-          description="Đang hoạt động"
-        />
-
-        <AdminStatsCard
-          title="Trung tâm"
-          value={totalCenters}
-          icon={MapPin}
-          color="purple"
-          description="Trên toàn quốc"
-        />
-
-        <AdminStatsCard
-          title="Dự báo AI"
-          value={predictions.length}
-          icon={Brain}
-          color="orange"
-          trend={{ value: 15, isPositive: true }}
-          description="Dự báo mới"
-        />
-      </div>
-
-      {/* Charts section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Requests by Priority Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-              Yêu cầu theo mức độ ưu tiên
-            </h2>
-            <ChartTab />
-          </div>
-          <ReliefPriorityChart data={priorityData} />
-        </div>
-
-        {/* Distribution Status Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-              Trạng thái phân phối
-            </h2>
-            <ChartTab />
-          </div>
-          <DistributionStatusChart data={statusData} />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Map */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-            Bản đồ yêu cầu cứu trợ
-          </h2>
-          <div className="h-[400px]">
-            <MapView markers={mapMarkers} />
-          </div>
-        </div>
-
-        {/* Recent requests */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-            Yêu cầu gần đây
-          </h2>
-          <div className="space-y-4 max-h-[400px] overflow-y-auto">
-            {recentRequests.map((request: any) => (
-              <div key={request.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
-                <div className="flex-1">
-                  <p className="font-medium text-gray-900 dark:text-white">{request.loai_yeu_cau}</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{request.so_nguoi} người</p>
-                </div>
-                <Badge
-                  color={getPriorityColor(request.do_uu_tien)}
-                  size="sm"
-                >
-                  {translatePriority(request.do_uu_tien)}
-                </Badge>
-              </div>
-            ))}
-            {recentRequests.length === 0 && (
-              <p className="text-gray-500 dark:text-gray-400 text-center py-8">
-                Chưa có yêu cầu nào
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Recent distributions table */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-          Phân phối gần đây
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-200 dark:border-gray-700">
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-900 dark:text-white">
-                  ID
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-900 dark:text-white">
-                  Nguồn lực
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-900 dark:text-white">
-                  Tình nguyện viên
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-900 dark:text-white">
-                  Trạng thái
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-900 dark:text-white">
-                  TX Hash
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentDistributions.map((dist: any) => (
-                <tr
-                  key={dist.id}
-                  className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
-                >
-                  <td className="py-3 px-4 text-sm text-gray-600 dark:text-gray-300">
-                    #{dist.id}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-gray-600 dark:text-gray-300">
-                    {dist.nguon_luc?.ten_nguon_luc || "N/A"}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-gray-600 dark:text-gray-300">
-                    {dist.tinh_nguyen_vien?.ho_va_ten || "N/A"}
-                  </td>
-                  <td className="py-3 px-4">
-                    <Badge
-                      color={getDistributionStatusColor(dist.trang_thai)}
-                      size="sm"
-                    >
-                      {translateDistributionStatus(dist.trang_thai)}
-                    </Badge>
-                  </td>
-                  <td className="py-3 px-4 text-sm text-gray-600 dark:text-gray-300 font-mono">
-                    {dist.ma_giao_dich
-                      ? `${dist.ma_giao_dich.slice(0, 10)}...`
-                      : "N/A"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {recentDistributions.length === 0 && (
-            <p className="text-gray-500 dark:text-gray-400 text-center py-8">
-              Chưa có phân phối nào
-            </p>
-          )}
-        </div>
-      </div>
+  return <div className="space-y-6">
+    <AdminPageHeader title="Tổng quan quản trị" description="Tài khoản và báo cáo sự cố trong GreenEduMap."
+      actions={[{ label: "Làm mới", onClick: () => void refetch(), disabled: isFetching }]} />
+    <DataNotice error={error} retry={() => void refetch()} />
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <AdminStatsCard title="Tổng tài khoản" value={data ? totalUsers : "—"} icon={Users} color="blue" />
+      <AdminStatsCard title="Tài khoản hoạt động" value={data?.active_users ?? "—"} icon={Users} color="green" />
+      <AdminStatsCard title="Báo cáo sự cố" value={data ? totalReports : "—"} icon={ClipboardList} color="purple" />
+      <AdminStatsCard title="Báo cáo chờ duyệt" value={data ? data.incident_statuses.pending ?? 0 : "—"} icon={Clock3} color="orange" />
     </div>
-  );
+    {data && <div className="grid gap-4 lg:grid-cols-2">
+      <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+        <h2 className="mb-4 text-lg font-semibold">Trạng thái báo cáo</h2>
+        <ul className="space-y-3">{Object.entries(incidentStatuses).map(([key, label]) => {
+          const count = data.incident_statuses[key] ?? 0;
+          return <li key={key} className="text-sm">
+            <div className="mb-1 flex justify-between gap-3"><span>{label}</span><span>{count}</span></div>
+            <div className="h-2 rounded bg-gray-100 dark:bg-gray-800" aria-hidden="true">
+              <div className="h-full rounded bg-emerald-600" style={{ width: totalReports ? (count / totalReports * 100) + "%" : 0 }} />
+            </div>
+          </li>;
+        })}</ul>
+      </section>
+      <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+        <h2 className="mb-4 text-lg font-semibold">Tài khoản theo vai trò</h2>
+        <dl className="space-y-2 text-sm">{Object.entries({ ...roleLabels, ...Object.fromEntries(
+          Object.keys(data.roles).filter(role => !roleLabels[role]).map(role => [role, role]),
+        ) }).map(([role, label]) => <div key={role} className="flex justify-between gap-3"><dt>{label}</dt><dd>{data.roles[role] ?? 0}</dd></div>)}</dl>
+      </section>
+    </div>}
+    <section>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Báo cáo mới nhất</h2>
+        <Link className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 underline dark:text-emerald-400" href="/admin/incidents"><MapPin size={16} /> Duyệt báo cáo</Link>
+      </div>
+      {(!error || data) && <AdminDataTable columns={columns} data={data?.recent_incidents ?? []} isLoading={isPending} emptyMessage="Chưa có báo cáo sự cố" />}
+    </section>
+  </div>;
 }

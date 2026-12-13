@@ -1,392 +1,92 @@
-/*
- * GreenEduMap-DTUDZ - Open Data Platform for Green Urban Development
- * Copyright (C) 2025 DTU-DZ2 Team
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
-
 "use client";
 
-import { useMemo, useState } from "react";
-import { format } from "date-fns";
-import {
-  Brain,
-  RefreshCcw,
-  Earth,
-  Flame,
-  Droplets,
-  Stethoscope,
-  Home,
-} from "lucide-react";
+import { useState } from "react";
+import { CloudRain, Thermometer, Wind } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import AdminStatsCard from "@/components/admin/AdminStatsCard";
 import AdminDataTable from "@/components/admin/AdminDataTable";
-import AdminModal from "@/components/admin/AdminModal";
-import AdminLoading from "@/components/admin/AdminLoading";
-import AdminEmptyState from "@/components/admin/AdminEmptyState";
-import Button from "@/components/ui/button/Button";
-import Select from "@/components/form/Select";
-import PredictionChart from "@/components/relief/PredictionChart";
-import { useAIPredictions, AIPrediction } from "@/hooks/useAIPredictions";
+import { CitySelect, dateLabel, fieldClass, pageSize, Pagination } from "@/components/admin/AdminLiveData";
+import { useCityData } from "@/hooks/useCityData";
+import { type CityId, type Metric, type ModelReading } from "@/lib/city-map";
+import { cityLocations, display, nearestCell } from "@/lib/city-summary";
 
-type PredictionsResponse = {
-  predictions: AIPrediction[];
-};
+const indicators = {
+  us_aqi: { label: "AQI (Mỹ)", unit: "AQI", icon: Wind, color: "purple" },
+  temperature_2m: { label: "Nhiệt độ", unit: "°C", icon: Thermometer, color: "orange" },
+  precipitation: { label: "Mưa trong một giờ", unit: "mm", icon: CloudRain, color: "blue" },
+} as const;
+type Indicator = keyof typeof indicators;
 
-const disasterLabels: Record<string, string> = {
-  "Lũ lụt": "Lũ lụt",
-  "Bão": "Bão",
-  "Hạn hán": "Hạn hán",
-  "Sạt lở đất": "Sạt lở đất",
-  "Động đất": "Động đất",
-  "Cháy rừng": "Cháy rừng",
-};
-
-export default function AdminAIPage() {
-  const [selectedProvince, setSelectedProvince] = useState<string>("all");
-  const [generateMock, setGenerateMock] = useState(false);
-  const [selectedPrediction, setSelectedPrediction] = useState<AIPrediction | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-
-  const { data, isLoading, refetch } = useAIPredictions(
-    selectedProvince !== "all" ? selectedProvince : undefined,
-    generateMock,
-  );
-
-  const predictions = useMemo(
-    () => {
-      if (!data) return [];
-      return ((data as unknown as PredictionsResponse)?.predictions || []) as AIPrediction[];
-    },
-    [data],
-  );
-
-  const filteredPredictions = useMemo(() => {
-    if (!searchQuery.trim()) {
-      return predictions;
-    }
-    const query = searchQuery.toLowerCase();
-    return predictions.filter(
-      (prediction) =>
-        prediction.tinh_thanh.toLowerCase().includes(query) ||
-        prediction.loai_thien_tai.toLowerCase().includes(query) ||
-        (disasterLabels[prediction.loai_thien_tai] || "").toLowerCase().includes(query)
-    );
-  }, [predictions, searchQuery]);
-
-  const provinceOptions = useMemo(() => {
-    const uniqueProvinces = Array.from(new Set(predictions.map((item) => item.tinh_thanh)));
-    return uniqueProvinces.map((province) => ({ value: province, label: province }));
-  }, [predictions]);
-
-  // Nhóm dữ liệu theo tỉnh thành cho biểu đồ line (tổng hợp các giá trị)
-  const provinceGroupedData = useMemo(() => {
-    const grouped = predictions.reduce((acc, prediction) => {
-      const province = prediction.tinh_thanh;
-      if (!acc[province]) {
-        acc[province] = {
-          id: 0,
-          tinh_thanh: province,
-          loai_thien_tai: "",
-          du_doan_nhu_cau_thuc_pham: 0,
-          du_doan_nhu_cau_nuoc: 0,
-          du_doan_nhu_cau_thuoc: 0,
-          du_doan_nhu_cau_cho_o: 0,
-          ngay_du_bao: prediction.ngay_du_bao,
-        };
-      }
-      acc[province].du_doan_nhu_cau_thuc_pham += prediction.du_doan_nhu_cau_thuc_pham;
-      acc[province].du_doan_nhu_cau_nuoc += prediction.du_doan_nhu_cau_nuoc;
-      acc[province].du_doan_nhu_cau_thuoc += prediction.du_doan_nhu_cau_thuoc;
-      acc[province].du_doan_nhu_cau_cho_o += prediction.du_doan_nhu_cau_cho_o;
-      return acc;
-    }, {} as Record<string, AIPrediction>);
-
-    return Object.values(grouped).sort((a, b) => 
-      a.tinh_thanh.localeCompare(b.tinh_thanh)
-    );
-  }, [predictions]);
-
-  const stats = useMemo(() => {
-    if (predictions.length === 0) {
-      return {
-        total: 0,
-        topFood: 0,
-        topWater: 0,
-        topShelter: 0,
-      };
-    }
-
-    const topFood = Math.max(...predictions.map((item) => item.du_doan_nhu_cau_thuc_pham));
-    const topWater = Math.max(...predictions.map((item) => item.du_doan_nhu_cau_nuoc));
-    const topShelter = Math.max(...predictions.map((item) => item.du_doan_nhu_cau_cho_o));
-
-    return {
-      total: predictions.length,
-      topFood,
-      topWater,
-      topShelter,
-    };
-  }, [predictions]);
-
-  const columns = useMemo(
-    () => [
-      {
-        key: "tinh_thanh",
-        label: "Tỉnh thành",
-      },
-      {
-        key: "loai_thien_tai",
-        label: "Thiên tai",
-        render: (value: string) => disasterLabels[value] || value,
-      },
-      {
-        key: "du_doan_nhu_cau_thuc_pham",
-        label: "Thực phẩm",
-        render: (value: number) => value.toLocaleString(),
-      },
-      {
-        key: "du_doan_nhu_cau_nuoc",
-        label: "Nước",
-        render: (value: number) => value.toLocaleString(),
-      },
-      {
-        key: "du_doan_nhu_cau_thuoc",
-        label: "Thuốc",
-        render: (value: number) => value.toLocaleString(),
-      },
-      {
-        key: "du_doan_nhu_cau_cho_o",
-        label: "Chỗ ở",
-        render: (value: number) => value.toLocaleString(),
-      },
-      {
-        key: "ngay_du_bao",
-        label: "Ngày dự báo",
-        render: (value: string) => format(new Date(value), "dd/MM/yyyy"),
-      },
-      {
-        key: "actions",
-        label: "Thao tác",
-        render: (_: unknown, row: AIPrediction) => (
-          <Button size="sm" variant="outline" onClick={() => setSelectedPrediction(row)}>
-            Chi tiết
-          </Button>
-        ),
-      },
-    ],
-    [],
-  );
-
-  return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title="Dự báo AI"
-        description="Phân tích và dự đoán nhu cầu cứu trợ theo khu vực"
-        actions={[
-          {
-            label: generateMock ? "Đang hiển thị dữ liệu giả lập" : "Hiển thị dữ liệu giả lập",
-            variant: "outline",
-            onClick: () => setGenerateMock((prev) => !prev),
-          },
-        ]}
-      />
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <AdminStatsCard
-          title="Tổng dự báo"
-          value={stats.total}
-          icon={Brain}
-          color="blue"
-          description="Bản ghi dự báo đang theo dõi"
-        />
-        <AdminStatsCard
-          title="Nhu cầu thực phẩm"
-          value={stats.topFood}
-          icon={Flame}
-          color="red"
-          description="Nhu cầu cao nhất (kg)"
-        />
-        <AdminStatsCard
-          title="Nhu cầu nước"
-          value={stats.topWater}
-          icon={Droplets}
-          color="blue"
-          description="Nhu cầu cao nhất (lít)"
-        />
-        <AdminStatsCard
-          title="Nhu cầu chỗ ở"
-          value={stats.topShelter}
-          icon={Home}
-          color="orange"
-          description="Số hộ cần hỗ trợ chỗ ở"
-        />
-      </div>
-
-      {isLoading ? (
-        <AdminLoading
-          variant="section"
-          label="Đang tải dự báo AI..."
-          className="min-h-[320px]"
-        />
-      ) : predictions.length === 0 ? (
-        <AdminEmptyState
-          icon={<Earth className="h-6 w-6" aria-hidden />}
-          title="Chưa có dữ liệu dự báo"
-          description="Hãy chạy mô hình AI hoặc bật chế độ giả lập để xem thử."
-          action={
-            <Button onClick={() => setGenerateMock(true)} startIcon={<RefreshCcw className="h-4 w-4" />}>
-              Hiển thị dữ liệu giả lập
-            </Button>
-          }
-        />
-      ) : (
-        <div className="space-y-6">
-          {/* Filters và Controls */}
-          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/[0.08] dark:bg-gray-900/60">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Lọc theo tỉnh thành:
-                </label>
-                <div className="w-full sm:w-64">
-                  <Select
-                    options={[{ value: "all", label: "Tất cả tỉnh thành" }, ...provinceOptions]}
-                    placeholder="Chọn tỉnh thành"
-                    onChange={(value) => setSelectedProvince(value)}
-                    defaultValue={selectedProvince}
-                  />
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => refetch()}
-                startIcon={<RefreshCcw className="h-4 w-4" />}
-              >
-                Tải lại dữ liệu
-              </Button>
-            </div>
-          </section>
-
-          {/* Biểu đồ */}
-          <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/[0.08] dark:bg-gray-900/60">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Nhu cầu tổng hợp
-                </h2>
-              </div>
-              <div className="h-80">
-                <PredictionChart data={predictions.slice(0, 10)} type="bar" />
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-white/[0.08] dark:bg-gray-900/60">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Dự báo theo tỉnh thành
-                </h2>
-              </div>
-              <div className="h-80">
-                {provinceGroupedData.length > 0 ? (
-                  <PredictionChart data={provinceGroupedData} type="line" />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">
-                    Không có dữ liệu để hiển thị
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* Bảng dữ liệu */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                Bảng dữ liệu dự báo
-              </h2>
-            </div>
-            <AdminDataTable
-              columns={columns}
-              data={filteredPredictions}
-              searchable
-              searchPlaceholder="Tìm theo tỉnh thành hoặc loại thiên tai..."
-              onSearch={setSearchQuery}
-              emptyMessage="Không có dữ liệu dự báo"
-            />
-          </section>
-        </div>
-      )}
-
-      <AdminModal
-        isOpen={Boolean(selectedPrediction)}
-        onClose={() => setSelectedPrediction(null)}
-        title={selectedPrediction ? `${selectedPrediction.tinh_thanh} - ${disasterLabels[selectedPrediction.loai_thien_tai] || selectedPrediction.loai_thien_tai}` : "Chi tiết dự báo"}
-        description={selectedPrediction ? `Ngày dự báo: ${format(new Date(selectedPrediction.ngay_du_bao), "dd/MM/yyyy")}` : undefined}
-        size="md"
-        className="max-h-[80vh]"
-      >
-        {selectedPrediction ? (
-          <div className="space-y-4 text-sm text-gray-700 dark:text-gray-200">
-            <div className="space-y-1">
-              <p className="font-medium">Tỉnh thành</p>
-              <p>{selectedPrediction.tinh_thanh}</p>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <MetricCard icon={Flame} label="Thực phẩm" value={selectedPrediction.du_doan_nhu_cau_thuc_pham} suffix="kg" />
-              <MetricCard icon={Droplets} label="Nước" value={selectedPrediction.du_doan_nhu_cau_nuoc} suffix="lít" />
-              <MetricCard icon={Stethoscope} label="Thuốc" value={selectedPrediction.du_doan_nhu_cau_thuoc} suffix="đơn vị" />
-              <MetricCard icon={Home} label="Chỗ ở" value={selectedPrediction.du_doan_nhu_cau_cho_o} suffix="hộ" />
-            </div>
-          </div>
-        ) : (
-          <AdminEmptyState
-            icon={<Brain className="h-6 w-6" aria-hidden />}
-            title="Không có dữ liệu"
-            description="Chọn một bản ghi từ bảng để xem chi tiết."
-            variant="subtle"
-            compact
-          />
-        )}
-      </AdminModal>
-    </div>
-  );
+function forecastPeak(readings: ModelReading[] | undefined, now: number) {
+  return readings?.reduce<ModelReading | undefined>((best, reading) => {
+    if (reading.time < now || reading.time > now + 6 * 3600) return best;
+    return !best || reading.value > best.value ? reading : best;
+  }, undefined);
 }
 
-function MetricCard({
-  icon: Icon,
-  label,
-  value,
-  suffix,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: number;
-  suffix?: string;
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/[0.08] dark:bg-gray-900/60">
-      <div className="rounded-lg bg-blue-100 p-2 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400">
-        <Icon className="h-5 w-5" />
-      </div>
-      <div>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
-        <p className="text-base font-semibold text-gray-900 dark:text-white">
-          {value.toLocaleString()} {suffix}
-        </p>
-      </div>
+function valueLabel(metric: Indicator, reading?: ModelReading) {
+  return display(reading?.value, indicators[metric].unit);
+}
+
+export default function AdminAIPage() {
+  const [city, setCity] = useState<CityId>("danang");
+  const [indicator, setIndicator] = useState<Indicator>("us_aqi");
+  const [offset, setOffset] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const { wards, places, points, loading, checks, wardsFailed } = useCityData(city, true, revision);
+  const now = Date.now() / 1000;
+  const locations = cityLocations(wards, places, "ward");
+  function peak(metric: Metric, lon: number, lat: number) {
+    return forecastPeak(nearestCell(points, metric, lon, lat)?.hourly[metric], now);
+  }
+  const rows = locations.map(({ id, name, coordinates: [lon, lat] }) => ({
+    id, name, us_aqi: peak("us_aqi", lon, lat),
+    temperature_2m: peak("temperature_2m", lon, lat), precipitation: peak("precipitation", lon, lat),
+  }));
+  const ranked = rows.flatMap(row => {
+    const reading = row[indicator];
+    return reading ? [{ ...row, peak_time: new Date(reading.time * 1000).toISOString(), peak: reading.value }] : [];
+  }).sort((a, b) => b.peak - a.peak);
+  const columns = [
+    { key: "name", label: "Phường, xã, đặc khu" },
+    ...Object.entries(indicators).map(([key, info]) => ({
+      key, label: info.label + " cao nhất", render: (reading?: ModelReading) => valueLabel(key as Indicator, reading),
+    })),
+    { key: "peak_time", label: "Giờ đạt đỉnh · " + indicators[indicator].label, render: dateLabel },
+  ];
+
+  return <div className="space-y-5">
+    <AdminPageHeader title="AI Insight" description="Phân tích dự báo mô hình môi trường trong 6 giờ tới theo khu vực hành chính."
+      actions={[{ label: "Làm mới", onClick: () => setRevision(value => value + 1) }]} />
+    <div className="flex flex-wrap gap-3">
+      <CitySelect city={city} onChange={value => { setCity(value); setOffset(0); }} />
+      <label className="flex items-center gap-2 text-sm font-medium">Xếp theo
+        <select className={fieldClass} value={indicator} onChange={event => { setIndicator(event.target.value as Indicator); setOffset(0); }}>
+          {Object.entries(indicators).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
+        </select>
+      </label>
     </div>
-  );
+    <div className="grid gap-4 lg:grid-cols-3">
+      {(Object.keys(indicators) as Indicator[]).map(key => {
+        const config = indicators[key];
+        const highest = rows.reduce<typeof rows[number] | undefined>((best, row) =>
+          row[key] && (!best || row[key].value > best[key]!.value) ? row : best, undefined);
+        const reading = highest?.[key];
+        return <AdminStatsCard key={key} title={config.label + " cao nhất"} value={valueLabel(key, reading)}
+          icon={config.icon} color={config.color} description={highest && reading ? highest.name + " · " + dateLabel(new Date(reading.time * 1000).toISOString()) : undefined} />;
+      })}
+    </div>
+    <p className="text-sm text-gray-600 dark:text-gray-400">
+      Nguồn <a href="https://open-meteo.com/" className="underline" target="_blank" rel="noreferrer">Open-Meteo</a>.
+      {" "}Dự báo tại điểm mô hình gần tọa độ đại diện của từng đơn vị. Số liệu hiển thị theo giờ Việt Nam.
+      {" "}Kiểm tra thời tiết {dateLabel(checks.weather)}, không khí {dateLabel(checks.air)}.
+    </p>
+    {wardsFailed && <p role="alert" className="text-rose-700 dark:text-rose-400">Chưa tải được danh mục hành chính. Bấm Làm mới để thử lại.</p>}
+    {!wardsFailed && <>
+      <p className="text-sm">{ranked.length}/{locations.length} đơn vị có dự báo cho chỉ số đang chọn.</p>
+      <AdminDataTable columns={columns} data={ranked.slice(offset, offset + pageSize)} isLoading={loading}
+        emptyMessage="Chưa có dự báo cho chỉ số và thành phố đã chọn" />
+    </>}
+    <Pagination offset={offset} hasMore={offset + pageSize < ranked.length} onChange={setOffset} />
+  </div>;
 }

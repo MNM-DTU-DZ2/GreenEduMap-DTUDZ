@@ -28,4 +28,7 @@ export type PublicIncident = {
   created_at: string;
   severity: IncidentSeverity | null;
   has_photo: boolean;
+  flood_road?: string | null;
+  flood_confirmed_at?: string | null;
+  flood_accuracy?: number | null;
 };

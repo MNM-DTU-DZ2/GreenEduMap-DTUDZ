@@ -21,11 +21,35 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 from datetime import datetime
 from typing import Optional
 import uuid
-from sqlalchemy import Column, String, Boolean, DateTime, Integer, Text
+from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import UUID
 from geoalchemy2 import Geometry
 
 from app.core.database import Base
+
+
+class AdminAuditEvent(Base):
+    __tablename__ = "admin_audit_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    action = Column(String(32), nullable=False)
+    actor_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    target_id = Column(UUID(as_uuid=True))
+    created_at = Column(DateTime, nullable=False, index=True)
+
+
+class IncidentNotification(Base):
+    __tablename__ = "incident_notifications"
+    __table_args__ = (Index("ix_incident_notifications_owner_time", "user_id", "created_at", "id"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id = Column(UUID(as_uuid=True), ForeignKey("user_contributions.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(100), nullable=False)
+    status = Column(String(20), nullable=False)
+    reason = Column(Text)
+    created_at = Column(DateTime, nullable=False)
+    read_at = Column(DateTime)
 
 
 class User(Base):

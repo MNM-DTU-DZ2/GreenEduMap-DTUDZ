@@ -32,6 +32,9 @@ async function provider(points: SampleSite[], group: Group, extended: boolean) {
   });
   if (!air) {
     params.set("current", areaMetrics.join(","));
+    params.set("temperature_unit", "celsius");
+    params.set("wind_speed_unit", "kmh");
+    params.set("precipitation_unit", "mm");
     params.set("cell_selection", "land");
     if (extended) {
       params.set("minutely_15", areaMetrics.join(","));

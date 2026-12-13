@@ -2,10 +2,11 @@
 
 import {useEffect, useState} from "react";
 import {incidentCategories, incidentSeverities, type IncidentSeverity, type PublicIncident} from "@/lib/incidents";
+import {floodLevel} from "@/lib/flood-roads";
 
 const statuses = {pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối", archived: "Đã gỡ"};
 type Status = keyof typeof statuses;
-type Incident = PublicIncident & {description: string; accuracy: number; reason?: string};
+type Incident = PublicIncident & {description: string; accuracy: number; reason?: string; flood_confirmation_note?: string};
 
 function RainEvidence({id}: {id: string}) {
   const [data, setData] = useState<{points: {time: number; value: number}[]; submitted: number}>();
@@ -52,6 +53,7 @@ export default function AdminIncidents() {
   const [reason, setReason] = useState("");
   const [severity, setSeverity] = useState<IncidentSeverity | "">("");
   const [publishPhoto, setPublishPhoto] = useState(false);
+  const [floodRoad, setFloodRoad] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -72,7 +74,7 @@ export default function AdminIncidents() {
     return () => controller.abort();
   }, [status, offset, category, revision]);
 
-  async function review(decision: "approved" | "rejected" | "archived") {
+  async function review(decision: "approved" | "rejected" | "archived" | "reconfirmed") {
     if (!selected || saving) return;
     setSaving(true);
     setMessage("");
@@ -80,19 +82,23 @@ export default function AdminIncidents() {
       const response = await fetch(`/api/incidents/moderation/${selected.id}`, {
         method: "PATCH",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({status: decision, reason: reason.trim(), severity: severity || null, publish_photo: publishPhoto}),
+        body: JSON.stringify({status: decision, reason: reason.trim(), severity: severity || null, publish_photo: publishPhoto,
+          flood_road: (decision === "approved" || decision === "reconfirmed") && selected.category === "flood" && selected.accuracy <= 60 ? floodRoad.trim() || null : null}),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Chưa lưu được quyết định.");
       setSelected(undefined);
       setRevision(value => value + 1);
-      setMessage(decision === "approved" ? "Đã công khai sự cố trên bản đồ." : decision === "archived" ? "Đã gỡ báo cáo và lưu lý do." : "Đã gửi lý do từ chối cho người báo cáo.");
+      setMessage(decision === "reconfirmed" ? "Đã xác nhận vẫn còn ngập. Cảnh báo có hiệu lực thêm 24 giờ." : decision === "approved" ? "Đã công khai sự cố trên bản đồ." : decision === "archived" ? "Đã gỡ báo cáo và lưu lý do." : "Đã gửi lý do từ chối cho người báo cáo.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Chưa lưu được quyết định.");
     } finally {
       setSaving(false);
     }
   }
+
+  const canReconfirm = status === "approved" && selected?.category === "flood";
+  const previewRadius = floodLevel({severity: severity || selected?.severity || null}).radius;
 
   return <section className="space-y-4 text-gray-900 dark:text-gray-100">
     <h1 className="text-2xl font-bold">Duyệt báo cáo sự cố</h1>
@@ -122,9 +128,12 @@ export default function AdminIncidents() {
           <p className="text-sm">Vĩ độ {item.latitude.toFixed(6)} · Kinh độ {item.longitude.toFixed(6)} · GPS ±{Math.round(item.accuracy)} m</p>
           <a className="text-sm underline" href={`https://www.openstreetmap.org/?mlat=${item.latitude}&mlon=${item.longitude}#map=17/${item.latitude}/${item.longitude}`} target="_blank" rel="noreferrer">Kiểm tra vị trí trên bản đồ</a>
           {item.reason && <p className="text-sm">Ghi chú duyệt · {item.reason}</p>}
+          {item.flood_road && <p className="text-sm">Đường đã đối chiếu · {item.flood_road}</p>}
+          {item.flood_confirmed_at && <p className="text-sm">Xác nhận ngập gần nhất · {new Date(item.flood_confirmed_at).toLocaleString("vi-VN", {timeZone: "Asia/Ho_Chi_Minh"})}</p>}
+          {item.flood_confirmation_note && <p className="text-sm">Căn cứ xác nhận lại · {item.flood_confirmation_note}</p>}
           {status !== "archived" && <button type="button" className="ml-4 text-sm font-semibold underline" onClick={() => {
-            setSelected(item); setReason(""); setMessage(""); setSeverity(item.severity ?? ""); setPublishPhoto(false);
-          }}>{status === "pending" ? "Xem xét báo cáo" : "Xem và gỡ báo cáo"}</button>}
+            setSelected(item); setReason(""); setMessage(""); setSeverity(item.severity ?? ""); setPublishPhoto(false); setFloodRoad(item.flood_road ?? "");
+          }}>{status === "pending" ? "Xem xét báo cáo" : status === "approved" && item.category === "flood" ? "Xác nhận lại hoặc gỡ" : "Xem và gỡ báo cáo"}</button>}
         </li>)}
       </ul>}
     {!loading && !error && <div className="flex gap-4">
@@ -136,18 +145,25 @@ export default function AdminIncidents() {
         <h2 className="font-semibold">{selected.title}</h2>
         {(selected.category === "rain" || selected.category === "flood") && <RainEvidence key={selected.id} id={selected.id} />}
         {selected.has_photo && <img src={`/api/incidents/moderation/${selected.id}/photo`} alt="Ảnh hiện trường do người dùng gửi" className="max-h-60 rounded object-contain" />}
-        {status === "pending" && <>
+        {(status === "pending" || canReconfirm) && <>
+          {selected.category === "flood" && (selected.accuracy <= 60 ? <label className="block text-sm">Tên đường đã xác minh (tùy chọn)
+            <input value={floodRoad} maxLength={120} onChange={event => setFloodRoad(event.target.value)} className="mt-1 w-full rounded border p-2 dark:bg-gray-900" />
+            <span className="mt-1 block text-xs">Tên đường bổ sung ngữ cảnh. Bán kính cảnh báo lấy theo mức độ bên dưới.</span>
+          </label> : null)}
           <label className="block">Mức độ công khai
             <select value={severity} onChange={event => setSeverity(event.target.value as IncidentSeverity | "")} className="ml-2 rounded border p-2 dark:bg-gray-900">
               <option value="">Chưa xếp mức</option>
               {Object.entries(incidentSeverities).map(([key, level]) => <option key={key} value={key}>{level.label}</option>)}
             </select>
           </label>
-          {selected.has_photo && <label className="flex items-center gap-2 text-sm">
+          {selected.category === "flood" && <p className="text-sm">{selected.accuracy <= previewRadius
+            ? `Bán kính cảnh báo ${previewRadius} m. Các đoạn đường trong vòng sẽ đổi màu.`
+            : `Sai số GPS vượt bán kính ${previewRadius} m. Bản đồ chỉ hiện điểm báo cáo.`}</p>}
+          {status === "pending" && selected.has_photo && <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={publishPhoto} onChange={event => setPublishPhoto(event.target.checked)} /> Công khai ảnh trên bản đồ sau khi duyệt
           </label>}
         </>}
-        <label className="block">Lý do (bắt buộc khi từ chối hoặc gỡ)
+        <label className="block">{canReconfirm ? "Căn cứ xác nhận vẫn ngập hoặc lý do gỡ" : "Lý do (bắt buộc khi từ chối hoặc gỡ)"}
           <textarea maxLength={300} value={reason} onChange={event => setReason(event.target.value)} className="mt-1 w-full rounded border p-2 dark:bg-gray-900" />
         </label>
         {message && <p role="alert">{message}</p>}
@@ -156,6 +172,7 @@ export default function AdminIncidents() {
             <button className="rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50" type="button" disabled={saving} onClick={() => void review("approved")}>Duyệt và công khai</button>
             <button className="rounded border px-3 py-2 disabled:opacity-50" type="button" disabled={saving || !reason.trim()} onClick={() => void review("rejected")}>Từ chối</button>
           </>}
+          {canReconfirm && <button className="rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50" type="button" disabled={saving || !reason.trim()} onClick={() => void review("reconfirmed")}>Xác nhận vẫn còn ngập</button>}
           <button className="rounded border px-3 py-2 text-red-700 disabled:opacity-50" type="button" disabled={saving || !reason.trim()} onClick={() => void review("archived")}>Gỡ và lưu lịch sử</button>
           <button className="underline" type="button" disabled={saving} onClick={() => setSelected(undefined)}>Đóng</button>
         </div>

@@ -32,6 +32,8 @@ export type ModelPoint = {
 };
 
 export const weatherRefreshMs = 5 * 60_000 - 1_000;
+export const temperatureDomain: [number, number] = [-8, 45];
+export const temperatureTicks = [-8, 0, 10, 20, 30, 40, 45];
 
 export const weatherAreaScales = {
   precipitation: {
@@ -40,7 +42,7 @@ export const weatherAreaScales = {
   },
   temperature_2m: {
     unit: "°C",
-    stops: [[10, "#fdf0c9"], [20, "#ffd586"], [25, "#ffab54"], [30, "#e66b31"], [35, "#b73730"], [40, "#6d1336"]],
+    stops: [[temperatureDomain[0], "#354d9c"], [0, "#6696d6"], [10, "#b7def1"], [20, "#f9eab0"], [30, "#f39a4c"], [40, "#bd3430"], [temperatureDomain[1], "#6d1336"]],
   },
 } satisfies Record<AreaMetric, { unit: string; stops: [number, string][] }>;
 

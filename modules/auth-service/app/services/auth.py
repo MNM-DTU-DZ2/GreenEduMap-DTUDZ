@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from fastapi import HTTPException, status
 
-from app.models import User, RefreshToken, APIKey
+from app.models import AdminAuditEvent, User, RefreshToken, APIKey
 from app.schemas import UserCreate, LoginRequest, TokenResponse
 from app.core.security import (
     verify_password,
@@ -128,6 +128,7 @@ class AuthService:
         
         # Update last login
         user.last_login = datetime.utcnow()
+        self.db.add(AdminAuditEvent(action="login", actor_id=user.id, created_at=user.last_login))
         await self.db.commit()
         
         return user

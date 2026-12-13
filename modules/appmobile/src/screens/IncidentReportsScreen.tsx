@@ -1,4 +1,5 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {useIsFocused} from '@react-navigation/native';
 import {
   ActivityIndicator, Image, PermissionsAndroid, Platform, Pressable, RefreshControl,
   ScrollView, StyleSheet, Text, TextInput, View,
@@ -30,6 +31,16 @@ type Report = Coordinates & {
   severity: Severity | null; has_photo: boolean;
 };
 type Page = {items: Report[]; has_more: boolean};
+type IncidentNotification = {
+  id: string;
+  title: string;
+  status: Exclude<keyof typeof statusLabels, 'pending'>;
+  reason: string | null;
+  created_at: string;
+  read_at: string | null;
+};
+type NotificationPage = {items: IncidentNotification[]; unread: number; has_more: boolean};
+const notificationPageSize = 30;
 
 function reportId() {
   const {crypto} = globalThis as typeof globalThis & {crypto: {getRandomValues: (array: Uint8Array) => Uint8Array}};
@@ -89,7 +100,8 @@ function Button({label, onPress, disabled, primary, icon, dot}: {label: string; 
 }
 
 const IncidentReportsScreen: StackScreen<'IncidentReports'> = ({navigation}) => {
-  const [tab, setTab] = useState<'new' | 'mine'>('new');
+  const [tab, setTab] = useState<'new' | 'mine' | 'notifications'>('new');
+  const focused = useIsFocused();
   const [category, setCategory] = useState<Category>();
   const [severity, setSeverity] = useState<Severity>();
   const [photo, setPhoto] = useState<{uri: string; base64: string}>();
@@ -104,8 +116,16 @@ const IncidentReportsScreen: StackScreen<'IncidentReports'> = ({navigation}) => 
   const [offset, setOffset] = useState(0);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [notifications, setNotifications] = useState<IncidentNotification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [notificationOffset, setNotificationOffset] = useState(0);
+  const [moreNotifications, setMoreNotifications] = useState(false);
+  const [loadingNotifications, setLoadingNotifications] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
+  const [markingRead, setMarkingRead] = useState<string>();
   const draft = useRef<string | undefined>(undefined);
   const listRequest = useRef<AbortController | undefined>(undefined);
+  const notificationRequest = useRef<AbortController | undefined>(undefined);
   const inFlight = useRef(false);
 
   async function load(next = 0) {
@@ -128,6 +148,71 @@ const IncidentReportsScreen: StackScreen<'IncidentReports'> = ({navigation}) => 
   }
 
   useEffect(() => () => listRequest.current?.abort(), []);
+
+  const loadNotifications = useCallback(async (next = 0, badgeOnly = false, background = badgeOnly) => {
+    if (background && notificationRequest.current) return;
+    notificationRequest.current?.abort();
+    const controller = new AbortController();
+    notificationRequest.current = controller;
+    if (!background) {
+      setLoadingNotifications(true);
+      setNotificationError('');
+    }
+    try {
+      const {data} = await withSession(() => api.get<NotificationPage>(`${endpoint}/notifications`, {
+        params: {offset: next, limit: badgeOnly ? 1 : notificationPageSize}, signal: controller.signal,
+      }));
+      if (controller.signal.aborted) return;
+      setUnread(data.unread);
+      if (badgeOnly) return;
+      setNotificationError('');
+      setNotifications(current => next === 0 ? data.items : [...current, ...data.items.filter(item => !current.some(old => old.id === item.id))]);
+      setNotificationOffset(next);
+      setMoreNotifications(data.has_more);
+    } catch {
+      if (!background && !controller.signal.aborted) setNotificationError('Chưa tải được thông báo. Hãy thử lại.');
+    } finally {
+      if (notificationRequest.current === controller) {
+        notificationRequest.current = undefined;
+        if (!background) setLoadingNotifications(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!focused) return;
+    const showInbox = tab === 'notifications';
+    void loadNotifications(0, !showInbox);
+    return () => {
+      notificationRequest.current?.abort();
+      notificationRequest.current = undefined;
+      setLoadingNotifications(false);
+    };
+  }, [focused, tab, loadNotifications]);
+
+  useEffect(() => {
+    if (!focused || markingRead) return;
+    const badgeOnly = tab !== 'notifications' || notificationOffset > 0;
+    const timer = setInterval(() => void loadNotifications(0, badgeOnly, true), 30_000);
+    return () => clearInterval(timer);
+  }, [focused, tab, notificationOffset, markingRead, loadNotifications]);
+
+  async function markRead(id: string) {
+    notificationRequest.current?.abort();
+    notificationRequest.current = undefined;
+    setLoadingNotifications(false);
+    setMarkingRead(id);
+    setNotificationError('');
+    try {
+      const {data} = await withSession(() => api.patch<{read_at: string}>(`${endpoint}/notifications/${id}/read`));
+      setNotifications(current => current.map(item => item.id === id ? {...item, read_at: data.read_at} : item));
+      void loadNotifications(0, true);
+    } catch {
+      setNotificationError('Chưa đánh dấu được thông báo. Hãy thử lại.');
+    } finally {
+      setMarkingRead(undefined);
+    }
+  }
 
   async function locate() {
     setLocating(true);
@@ -176,7 +261,7 @@ const IncidentReportsScreen: StackScreen<'IncidentReports'> = ({navigation}) => 
       setSeverity(undefined);
       setPhoto(undefined);
       setItems(current => [data, ...current.filter(item => item.id !== data.id)]);
-      setNotice('Đã gửi báo cáo. Bạn có thể xem kết quả duyệt trong lịch sử.');
+      setNotice('Đã gửi báo cáo. Kết quả duyệt sẽ xuất hiện trong mục Thông báo.');
       setTab('mine');
       void load();
     } catch (error) {
@@ -196,11 +281,14 @@ const IncidentReportsScreen: StackScreen<'IncidentReports'> = ({navigation}) => 
       <View style={styles.row}>
         <Button label="Tạo báo cáo" primary={tab === 'new'} disabled={sending} onPress={() => {setTab('new'); setError(''); setNotice('');}} />
         <Button label="Báo cáo của tôi" primary={tab === 'mine'} disabled={sending} onPress={() => {setTab('mine'); void load();}} />
+        <Button label={unread > 0 ? `Thông báo (${unread})` : 'Thông báo'} icon="bell-outline" primary={tab === 'notifications'} disabled={sending}
+          onPress={() => {setTab('notifications'); setError(''); setNotice('');}} />
       </View>
     </View>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
-      refreshControl={tab === 'mine' ? <RefreshControl refreshing={loading} onRefresh={() => void load()} /> : undefined}>
-      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      refreshControl={tab === 'mine' ? <RefreshControl refreshing={loading} onRefresh={() => void load()} />
+        : tab === 'notifications' ? <RefreshControl refreshing={loadingNotifications} enabled={!markingRead} onRefresh={() => {if (!markingRead) void loadNotifications();}} /> : undefined}>
+      {tab !== 'notifications' && !!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       {!!notice && <Text accessibilityLiveRegion="polite" style={styles.body}>{notice}</Text>}
       {tab === 'new' ? <>
         <Text style={styles.body}>Đứng ở vị trí sự cố khi lấy GPS. Tiêu đề, loại và vị trí sẽ hiện trên bản đồ sau khi quản trị viên duyệt.</Text>
@@ -226,7 +314,7 @@ const IncidentReportsScreen: StackScreen<'IncidentReports'> = ({navigation}) => 
           {photo && <Button label="Bỏ ảnh" disabled={sending} onPress={() => setPhoto(undefined)} />}
         </View>
         <Button label={sending ? 'Đang gửi…' : 'Gửi báo cáo để duyệt'} primary disabled={sending || locating} onPress={() => void submit()} />
-      </> : <>
+      </> : tab === 'mine' ? <>
         {loading && <ActivityIndicator color={theme.colors.primary} />}
         {!items.length && !loading && !error && <Text style={styles.body}>Bạn chưa gửi báo cáo nào.</Text>}
         {items.map(item => <View key={item.id} style={styles.card}>
@@ -241,6 +329,19 @@ const IncidentReportsScreen: StackScreen<'IncidentReports'> = ({navigation}) => 
         </View>)}
         {more && <Button label="Xem thêm" disabled={loading} onPress={() => void load(offset + 50)} />}
         {error && <Button label="Tải lại lịch sử" onPress={() => void load()} />}
+      </> : <>
+        {loadingNotifications && <ActivityIndicator color={theme.colors.primary} />}
+        {!!notificationError && <Text accessibilityRole="alert" style={styles.error}>{notificationError}</Text>}
+        {!notifications.length && !loadingNotifications && !notificationError && <Text style={styles.body}>Bạn chưa có thông báo về kết quả duyệt.</Text>}
+        {notifications.map(item => <View key={item.id} style={[styles.card, !item.read_at && styles.unread]}>
+          <Text style={styles.label}>{statusLabels[item.status]}{!item.read_at && ' · Chưa đọc'}</Text>
+          <Text style={styles.body}>{item.title}</Text>
+          {!!item.reason && <Text style={styles.body}>Ghi chú duyệt · {item.reason}</Text>}
+          <Text style={styles.body}>{new Date(item.created_at).toLocaleString('vi-VN')}</Text>
+          {!item.read_at && <Button label="Đánh dấu đã đọc" disabled={!!markingRead || loadingNotifications} onPress={() => void markRead(item.id)} />}
+        </View>)}
+        {moreNotifications && <Button label="Xem thêm" disabled={loadingNotifications || !!markingRead} onPress={() => void loadNotifications(notificationOffset + notificationPageSize)} />}
+        {notificationError && <Button label="Tải lại thông báo" onPress={() => void loadNotifications()} />}
       </>}
     </ScrollView>
   </ScreenInsets>;
@@ -265,6 +366,7 @@ const styles = StyleSheet.create({
   white: {color: '#ffffff'},
   disabled: {opacity: 0.55},
   card: {padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border, gap: 4},
+  unread: {backgroundColor: '#edf7f0', borderColor: '#80ba9a'},
 });
 
 export default IncidentReportsScreen;

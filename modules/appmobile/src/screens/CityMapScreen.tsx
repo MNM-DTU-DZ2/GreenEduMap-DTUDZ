@@ -16,6 +16,7 @@ function CityWebView({uri, label}: {uri: string; label: string}) {
   return (
     <WebView
       key={attempt}
+      style={styles.web}
       source={{ uri: embeddedUri }}
       onShouldStartLoadWithRequest={request => request.url.split(/[?#]/)[0] === page || request.url === 'about:blank'}
       startInLoadingState
@@ -56,5 +57,6 @@ export const IncidentLocationScreen: StackScreen<'IncidentLocation'> = ({navigat
 };
 
 const styles = StyleSheet.create({
+  web: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
 });

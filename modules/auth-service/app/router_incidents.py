@@ -9,13 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import Text, cast, select
+from sqlalchemy import Text, cast, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.dependencies import get_current_active_user, require_role
-from app.models import User
+from app.models import AdminAuditEvent, IncidentNotification, User
 from app.models_user_data import UserContribution
 
 router = APIRouter(prefix="/api/v1/user-data/incidents", tags=["Incidents"])
@@ -44,10 +44,11 @@ class IncidentInput(BaseModel):
 
 
 class Decision(BaseModel):
-    status: Literal["approved", "rejected", "archived"]
+    status: Literal["approved", "rejected", "archived", "reconfirmed"]
     reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
     severity: SEVERITIES | None = None
     publish_photo: bool = False
+    flood_road: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)] | None = None
 
 
 def prepare_photo(encoded: str | None):
@@ -74,16 +75,20 @@ def timestamp(value):
 
 
 def public_incident(row):
+    flood = row.data["category"] == "flood"
     return dict(id=str(row.id), category=row.data["category"], title=row.title,
                 latitude=float(row.latitude), longitude=float(row.longitude),
                 severity=row.data.get("severity"), has_photo=bool(row.data.get("publish_photo")),
-                created_at=timestamp(row.created_at))
+                created_at=timestamp(row.created_at), flood_road=row.data.get("flood_road"),
+                flood_confirmed_at=timestamp(row.reviewed_at) if flood and row.status == "approved" else None,
+                flood_accuracy=row.data.get("accuracy") if flood else None)
 
 
 def private_incident(row):
     return dict(public_incident(row), description=row.description, has_photo=bool(row.data.get("has_photo")),
                 status=row.status, accuracy=row.data["accuracy"],
-                reason=row.data.get("reason"), reviewed_at=timestamp(row.reviewed_at))
+                reason=row.data.get("reason"), reviewed_at=timestamp(row.reviewed_at),
+                flood_confirmation_note=row.data.get("flood_confirmation_note"))
 
 
 @router.post("", status_code=201)
@@ -117,6 +122,41 @@ async def my_reports(user: Annotated[User, Depends(get_current_active_user)], db
     return {"items": [private_incident(row) for row in rows[:50]], "has_more": len(rows) > 50}
 
 
+@router.get("/notifications")
+async def my_notifications(user: Annotated[User, Depends(get_current_active_user)],
+                           db: AsyncSession = Depends(get_db), offset: int = Query(0, ge=0),
+                           limit: int = Query(30, ge=1, le=50)):
+    notification = IncidentNotification
+    owned = notification.user_id == user.id
+    rows = (await db.scalars(select(notification).where(owned)
+                            .order_by(notification.created_at.desc(), notification.id.desc())
+                            .offset(offset).limit(limit + 1))).all()
+    unread = await db.scalar(select(func.count()).select_from(notification)
+                             .where(owned, notification.read_at.is_(None)))
+    return {
+        "items": [dict(id=str(row.id), report_id=str(row.report_id), title=row.title, status=row.status,
+                       reason=row.reason, created_at=timestamp(row.created_at), read_at=timestamp(row.read_at))
+                  for row in rows[:limit]],
+        "has_more": len(rows) > limit,
+        "unread": unread,
+    }
+
+
+@router.patch("/notifications/{notification_id}/read")
+async def read_notification(notification_id: UUID, user: Annotated[User, Depends(get_current_active_user)],
+                            db: AsyncSession = Depends(get_db)):
+    notification = IncidentNotification
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    read_at = await db.scalar(update(notification)
+                              .where(notification.id == notification_id, notification.user_id == user.id)
+                              .values(read_at=func.coalesce(notification.read_at, now))
+                              .returning(notification.read_at))
+    if read_at is None:
+        raise HTTPException(404, "Không tìm thấy thông báo.")
+    await db.commit()
+    return {"read_at": timestamp(read_at)}
+
+
 @router.get("/public")
 async def public_reports(db: AsyncSession = Depends(get_db),
                          category: CATEGORIES | None = None,
@@ -128,7 +168,8 @@ async def public_reports(db: AsyncSession = Depends(get_db),
     )
     if category:
         query = query.where(UserContribution.data["category"].astext == category)
-    result = await db.execute(query.order_by(UserContribution.created_at.desc()).limit(500))
+    result = await db.execute(query.order_by(func.coalesce(UserContribution.reviewed_at, UserContribution.created_at).desc(),
+                                             UserContribution.id.desc()).limit(500))
     return {"items": [public_incident(row) for row in result]}
 
 
@@ -151,13 +192,33 @@ async def moderation_queue(admin: Annotated[User, Depends(require_role("admin"))
 async def moderate_report(report_id: UUID, decision: Decision,
                           admin: Annotated[User, Depends(require_role("admin"))],
                           db: AsyncSession = Depends(get_db)):
-    if decision.status in {"rejected", "archived"} and not decision.reason:
+    if decision.status in {"rejected", "archived", "reconfirmed"} and not decision.reason:
         raise HTTPException(422, "Vui lòng nhập lý do.")
     row = await db.scalar(incident_rows.where(UserContribution.id == report_id).with_for_update())
     if row is None:
         raise HTTPException(404, "Không tìm thấy báo cáo.")
+    if decision.status == "reconfirmed":
+        if row.status != "approved" or not row.is_public or row.data["category"] != "flood":
+            raise HTTPException(409, "Chỉ xác nhận lại báo cáo ngập đã công khai.")
+        if decision.flood_road and row.data["accuracy"] > 60:
+            raise HTTPException(422, "Sai số GPS vượt 60 m. Chưa đủ để xác nhận tên đường.")
+        row.reviewed_by = admin.id
+        row.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        row.data = {**row.data, "flood_confirmation_note": decision.reason,
+                    "severity": decision.severity or row.data.get("severity")}
+        if decision.flood_road:
+            row.data["flood_road"] = decision.flood_road
+        db.add(AdminAuditEvent(action="flood_reconfirmed", actor_id=admin.id, target_id=row.id, created_at=row.reviewed_at))
+        result = private_incident(row)
+        await db.commit()
+        return result
     if row.status == "archived" or (decision.status != "archived" and row.status != "pending"):
         raise HTTPException(409, "Báo cáo đã được xử lý.")
+    if decision.flood_road:
+        if decision.status != "approved" or row.data["category"] != "flood":
+            raise HTTPException(422, "Chỉ xác nhận tên đường khi duyệt báo cáo ngập.")
+        if row.data["accuracy"] > 60:
+            raise HTTPException(422, "Sai số GPS vượt 60 m. Có thể duyệt cảnh báo điểm nhưng chưa đủ để đánh dấu đường.")
     row.status = decision.status
     row.is_public = decision.status == "approved"
     row.reviewed_by = admin.id
@@ -165,6 +226,11 @@ async def moderate_report(report_id: UUID, decision: Decision,
     row.data = {**row.data, "reason": decision.reason or None,
                 "severity": decision.severity or row.data.get("severity"),
                 "publish_photo": decision.status == "approved" and decision.publish_photo and bool(row.data.get("photo"))}
+    if decision.flood_road:
+        row.data["flood_road"] = decision.flood_road
+    db.add(IncidentNotification(report_id=row.id, user_id=row.user_id, title=row.title,
+                                status=row.status, reason=decision.reason or None, created_at=row.reviewed_at))
+    db.add(AdminAuditEvent(action=row.status, actor_id=admin.id, target_id=row.id, created_at=row.reviewed_at))
     result = private_incident(row)
     await db.commit()
     return result

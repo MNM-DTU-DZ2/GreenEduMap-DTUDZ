@@ -79,8 +79,10 @@ app.add_middleware(
 # Include User Data Router
 from app.router_user_data import router as user_data_router
 from app.router_incidents import router as incidents_router
+from app.router_admin import router as admin_router
 app.include_router(user_data_router)
 app.include_router(incidents_router)
+app.include_router(admin_router)
 
 
 # ================================

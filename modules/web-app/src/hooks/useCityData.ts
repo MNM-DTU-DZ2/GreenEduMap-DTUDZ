@@ -11,7 +11,7 @@ export type Places = FeatureCollection<Point, Place> & { snapshot?: string };
 export const empty: Places = { type: "FeatureCollection", features: [] };
 const emptyWards: Wards = { type: "FeatureCollection", features: [] };
 
-export function useCityData(city: CityId, active = true) {
+export function useCityData(city: CityId, active = true, revision = 0) {
   const [snapshotCity, setSnapshotCity] = useState<CityId>();
   const [places, setPlaces] = useState<Places>(empty);
   const [wards, setWards] = useState<Wards>(emptyWards);
@@ -86,7 +86,7 @@ export function useCityData(city: CityId, active = true) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", refreshAfterResume);
     };
-  }, [city, active]);
+  }, [city, active, revision]);
 
   if (snapshotCity !== city) return { places: empty, wards: emptyWards, points: [], loading: true, placesFailed: false, wardsFailed: false, checks: {} };
   return { places, wards, points, loading, placesFailed, wardsFailed, checks };

@@ -3,23 +3,27 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ChartNoAxesCombined, SlidersHorizontal, X } from "lucide-react";
 import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 import PublicHeader from "@/components/common/PublicHeader";
 import SmartCampusPanel from "@/components/map/SmartCampusPanel";
 import { floodSource } from "@/lib/smart-campus";
 import { vietnamBasemapUrl, vietnamIslandsSource } from "@/lib/map-config";
 import { weatherShade } from "@/lib/weather-areas";
-import { cities, metrics, placeLayers, wardSource, weatherAreaScales, type CityId, type Metric } from "@/lib/city-map";
+import { cities, isCity, metrics, placeLayers, temperatureDomain, temperatureTicks, wardSource, weatherAreaScales, type CityId, type Metric } from "@/lib/city-map";
 import { empty, useCityData } from "@/hooks/useCityData";
 import { useMobileEmbed } from "@/hooks/useMobileEmbed";
 import { incidentCategories, incidentIcons, incidentSeverities, type IncidentSeverity, type PublicIncident } from "@/lib/incidents";
 import { cityLocations, display, nearestCell, readingAt, type MapScope } from "@/lib/city-summary";
+import { activeFlood, floodAreas, floodLevel, floodLevels, floodRadius, floodRoads, floodRoadZoom, floodWarningHours, floodZones } from "@/lib/flood-roads";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 type PlaceLayer = keyof typeof placeLayers;
 type MapReading = { id: string; name: string; color: string; opacity: number; label: string; reading: string; hasData: boolean };
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const hour = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+const searchText = (value: string) => value.toLocaleLowerCase("vi").normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/đ/g, "d").trim();
+const floodLineLayers = ["city-flood-roads", "city-flood-roads-history"];
 
 export default function CityDataMap({ onLegacy, embedded }: {
   onLegacy?: () => void;
@@ -30,6 +34,13 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const popup = useRef<maplibregl.Popup | null>(null);
   const [ready, setReady] = useState(false);
   const mobileEmbed = useMobileEmbed();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [placeSearch, setPlaceSearch] = useState("");
+  const filtersButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [reports, setReports] = useState<PublicIncident[]>([]);
+  const [historyFloodId, setHistoryFloodId] = useState<string>();
+  const [incidentError, setIncidentError] = useState(false);
   const [showIncidents, setShowIncidents] = useState(true);
   const [incidentCategory, setIncidentCategory] = useState("");
   const initialLocation = useRef(true);
@@ -51,6 +62,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const onSelect = useRef(embedded?.onSelect);
   useEffect(() => { onSelect.current = embedded?.onSelect; }, [embedded?.onSelect]);
   const config = metrics[metric];
+  const mapMetricLabel = metric === "precipitation" ? "Lượng mưa" : config.label;
   const areaMetric = metric === "precipitation" || metric === "temperature_2m" ? metric : undefined;
   const areaScale = areaMetric && weatherAreaScales[areaMetric];
   const displayUnit = areaScale ? areaScale.unit : config.unit;
@@ -63,11 +75,13 @@ export default function CityDataMap({ onLegacy, embedded }: {
 
   useEffect(() => {
     if (!element.current) return;
+    const inApp = new URLSearchParams(window.location.search).get("embed") === "mobile";
     const instance = new maplibregl.Map({
       container: element.current,
       center: cities.danang.center,
       zoom: 11,
       style: vietnamBasemapUrl,
+      ...(inApp ? { attributionControl: { compact: true } } : {}),
     });
     map.current = instance;
     const activePopup = new maplibregl.Popup({
@@ -79,6 +93,8 @@ export default function CityDataMap({ onLegacy, embedded }: {
     instance.on("load", () => {
       instance.addSource("city-places", { type: "geojson", data: empty });
       instance.addSource("city-incidents", { type: "geojson", data: empty });
+      instance.addSource("city-flood-areas", { type: "geojson", data: empty });
+      instance.addSource("city-flood-roads", { type: "geojson", data: empty });
       instance.addSource("city-model", { type: "geojson", data: empty });
       instance.addSource("city-wards", { type: "geojson", data: empty, attribution: 'Ranh giới © <a href="https://www.tinhthanhpho.com/en/api-docs#open-data">tinhthanhpho.com</a> · CC BY 4.0' });
       const firstLabel = instance.getStyle().layers.find((layer) => layer.type === "symbol");
@@ -99,6 +115,22 @@ export default function CityDataMap({ onLegacy, embedded }: {
         paint: { "circle-radius": ["match", ["get", "kind"], "university", 7, 5],
           "circle-stroke-color": "#fff", "circle-stroke-width": 1.5,
           "circle-color": ["match", ["get", "kind"], "university", "#6443aa", "green", "#167e56", "recycling", "#007e8a", "flood", "#2459ae", "#b85018"] } });
+      instance.addLayer({ id: "city-flood-zone-fill", source: "city-flood-areas", type: "fill",
+        layout: { "fill-sort-key": ["get", "rank"] },
+        paint: { "fill-color": ["get", "color"], "fill-opacity": ["case", ["get", "historical"], 0.1, 0.19] } });
+      instance.addLayer({ id: "city-flood-zone-outline", source: "city-flood-areas", type: "line",
+        paint: { "line-color": ["get", "color"], "line-width": 2.5, "line-dasharray": [2, 1] } });
+      instance.addLayer({ id: "city-flood-roads-history", source: "city-flood-roads", type: "line", minzoom: floodRoadZoom,
+        filter: ["==", ["get", "historical"], true], paint: { "line-color": "#64748b", "line-width": 4, "line-dasharray": [1.5, 1] } });
+      instance.addLayer({ id: "city-flood-road-casing", source: "city-flood-roads", type: "line", minzoom: floodRoadZoom,
+        filter: ["==", ["get", "historical"], false], layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#fff7ed", "line-width": ["interpolate", ["linear"], ["zoom"], 14, 7, 18, 11] } });
+      instance.addLayer({ id: "city-flood-roads", source: "city-flood-roads", type: "line", minzoom: floodRoadZoom,
+        filter: ["==", ["get", "historical"], false],
+        layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "rank"] },
+        paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 14, 4, 18, 8] } });
+      instance.addLayer({ id: "city-flood-halo", source: "city-incidents", type: "circle", filter: ["==", ["get", "activeFlood"], true],
+        paint: { "circle-radius": 23, "circle-color": ["get", "color"], "circle-opacity": 0.18, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2 } });
       instance.addLayer({ id: "city-incident-points", source: "city-incidents", type: "circle",
         paint: { "circle-radius": 14, "circle-color": ["get", "color"],
           "circle-stroke-color": ["get", "severityColor"], "circle-stroke-width": 3 } });
@@ -119,12 +151,30 @@ export default function CityDataMap({ onLegacy, embedded }: {
       }
       instance.addLayer({ id: "city-incident-icons", source: "city-incidents", type: "symbol",
         layout: { "icon-image": ["concat", "incident-", ["get", "icon"]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
+      instance.addLayer({ id: "city-flood-radius-label", source: "city-incidents", type: "symbol", minzoom: 13,
+        filter: ["!=", ["get", "floodLabel"], ""],
+        layout: { "text-field": ["get", "floodLabel"], "text-font": ["Noto Sans Regular"], "text-size": 12,
+          "text-offset": [0, 1.4], "text-anchor": "top", "text-allow-overlap": true },
+        paint: { "text-color": "#172554", "text-halo-color": "#fff", "text-halo-width": 2 } });
       instance.on("click", (event) => {
         if (!instance.getLayer("city-ward-fill")) return;
-        const [feature] = instance.queryRenderedFeatures(event.point, { layers: ["city-model-points", "city-model-values", "city-ward-fill", "city-places-points", "city-incident-points", "city-incident-icons"] });
+        const [incident] = instance.queryRenderedFeatures(event.point, { layers: ["city-incident-points", "city-incident-icons", ...floodLineLayers] });
+        const feature = incident ?? instance.queryRenderedFeatures(event.point, { layers: ["city-model-points", "city-model-values", "city-ward-fill", "city-places-points"] })[0];
         if (!feature) { activePopup.remove(); return; }
         if (feature.layer.id === "city-places-points") return;
         const place = feature.properties;
+        if (floodLineLayers.includes(feature.layer.id)) {
+          const content = document.createElement("div");
+          const heading = document.createElement("strong");
+          heading.textContent = place.historical ? "Đoạn đường trong vùng cảnh báo cũ" : "Đoạn đường trong vùng cảnh báo ngập";
+          const detail = document.createElement("p");
+          detail.textContent = `${place.title} · Bán kính ${place.radius} m · Xác nhận ${date.format(new Date(place.confirmed_at))}.`;
+          const notice = document.createElement("p");
+          notice.textContent = place.historical ? "Chưa có xác nhận mới." : "Có thể cần chọn đường khác. Ranh giới này là phạm vi cảnh báo quanh điểm báo cáo.";
+          content.append(heading, detail, notice);
+          activePopup.remove().setLngLat(event.lngLat).setDOMContent(content).addTo(instance);
+          return;
+        }
         if (feature.layer.id.startsWith("city-incident-") && feature.geometry.type === "Point") {
           const heading = document.createElement("strong");
           heading.textContent = place.title;
@@ -133,6 +183,30 @@ export default function CityDataMap({ onLegacy, embedded }: {
           detail.textContent = `${incidentCategories[place.category] ?? "Sự cố"} · ${severity?.label ?? "Chưa xếp mức"} · ${date.format(new Date(place.created_at))}`;
           const content = document.createElement("div");
           content.append(heading, detail);
+          if (place.category === "flood") {
+            const warning = document.createElement("p");
+            warning.className = "mt-1 font-semibold";
+            warning.textContent = place.activeFlood
+              ? `Cảnh báo ngập đã duyệt${place.flood_road ? ` · ${place.flood_road}` : ""}.`
+              : "Cảnh báo cũ · Chưa có xác nhận mới.";
+            content.append(warning);
+            const context = document.createElement("p");
+            context.textContent = place.radius ? `Phạm vi cảnh báo ${place.radius} m quanh điểm báo cáo.` : "Vị trí chưa đủ chính xác để tô phạm vi.";
+            content.append(context);
+            if (place.radius) {
+              const zoom = document.createElement("button");
+              zoom.type = "button";
+              zoom.className = "mt-1 font-semibold underline";
+              zoom.textContent = place.activeFlood ? "Xem các đoạn đường" : "Xem vùng cảnh báo cũ";
+              const center = feature.geometry.coordinates as [number, number];
+              zoom.onclick = () => {
+                if (!place.activeFlood) setHistoryFloodId(String(place.id));
+                activePopup.remove();
+                instance.flyTo({ center, zoom: place.radius >= 220 ? 15 : 16 });
+              };
+              content.append(zoom);
+            }
+          }
           if (place.has_photo && /^[0-9a-f-]{36}$/i.test(place.id)) {
             const image = document.createElement("img");
             image.src = `/api/incidents/public/${place.id}/photo`;
@@ -156,7 +230,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
         activePopup.remove().setLngLat(anchor).setDOMContent(content).addTo(instance);
       });
       instance.on("click", "city-places-points", (event) => {
-        if (instance.queryRenderedFeatures(event.point, { layers: ["city-incident-points"] }).length) return;
+        if (instance.queryRenderedFeatures(event.point, { layers: ["city-incident-points", ...floodLineLayers] }).length) return;
         const feature = event.features?.[0];
         const place = feature?.properties;
         if (!place || feature.geometry.type !== "Point") return;
@@ -185,14 +259,32 @@ export default function CityDataMap({ onLegacy, embedded }: {
     return () => { activePopup.remove(); instance.remove(); map.current = null; popup.current = null; };
   }, []);
 
-  useEffect(() => { setSelected(""); setUniversity(""); }, [city, scope]);
+  useEffect(() => { setSelected(""); setUniversity(""); setPlaceSearch(""); }, [city, scope]);
   useEffect(() => { popup.current?.remove(); }, [city, metric, scope, seaView]);
+  useEffect(() => { map.current?.resize(); }, [mobileEmbed]);
+  useEffect(() => {
+    if (!mobileEmbed || !filtersOpen) return;
+    closeButton.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setFiltersOpen(false);
+        filtersButton.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileEmbed, filtersOpen]);
 
   useEffect(() => {
     if (!ready) return;
     if (initialLocation.current && !isEmbedded) {
-      initialLocation.current = false;
       const query = new URLSearchParams(window.location.search);
+      const requestedCity = query.get("city");
+      if (isCity(requestedCity) && requestedCity !== city) {
+        setCity(requestedCity);
+        return;
+      }
+      initialLocation.current = false;
       const latitude = Number(query.get("lat"));
       const longitude = Number(query.get("lng"));
       if (query.has("lat") && query.has("lng") && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
@@ -206,35 +298,77 @@ export default function CityDataMap({ onLegacy, embedded }: {
   useEffect(() => {
     const instance = map.current;
     if (!ready || !instance || isEmbedded) return;
-    const source = instance.getSource("city-incidents") as maplibregl.GeoJSONSource;
-    if (!showIncidents) { source.setData(empty); return; }
+    setReports([]);
+    setHistoryFloodId(undefined);
+    setIncidentError(false);
+    if (!showIncidents) return;
     let controller: AbortController | undefined;
     function refresh() {
       controller?.abort();
       const signal = (controller = new AbortController()).signal;
+      // Include flood centers just beyond the viewport whose 350 m zones can cross its edge.
       const bounds = instance!.getBounds();
+      const pad = 0.005;
       const query = new URLSearchParams({
-        west: String(Math.max(-180, bounds.getWest())), east: String(Math.min(180, bounds.getEast())),
-        south: String(Math.max(-90, bounds.getSouth())), north: String(Math.min(90, bounds.getNorth())),
+        west: String(Math.max(-180, bounds.getWest() - pad)), east: String(Math.min(180, bounds.getEast() + pad)),
+        south: String(Math.max(-90, bounds.getSouth() - pad)), north: String(Math.min(90, bounds.getNorth() + pad)),
       });
       if (incidentCategory) query.set("category", incidentCategory);
       void fetch(`/api/incidents/public?${query}`, { signal, cache: "no-store" }).then(async response => {
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("Incident feed unavailable");
         const { items }: { items: PublicIncident[] } = await response.json();
         if (signal.aborted) return;
-        source.setData({ type: "FeatureCollection", features: items.map(item => ({
-          type: "Feature", geometry: { type: "Point", coordinates: [item.longitude, item.latitude] },
-          properties: { ...item, icon: Object.hasOwn(incidentIcons, item.category) ? item.category : "other",
-            color: (incidentIcons[item.category] ?? incidentIcons.other).color,
-            severityColor: item.severity ? incidentSeverities[item.severity].color : "#ffffff" },
-        })) });
-      }).catch(() => {});
+        setReports(items);
+        setIncidentError(false);
+      }).catch(() => {
+        if (signal.aborted) return;
+        setReports([]);
+        setIncidentError(true);
+      });
     }
     refresh();
     const timer = setInterval(refresh, 30_000);
     instance.on("moveend", refresh);
     return () => { controller?.abort(); clearInterval(timer); instance.off("moveend", refresh); };
   }, [ready, isEmbedded, showIncidents, incidentCategory]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!ready || !instance || isEmbedded) return;
+    const source = instance.getSource("city-incidents") as maplibregl.GeoJSONSource;
+    const areaSource = instance.getSource("city-flood-areas") as maplibregl.GeoJSONSource;
+    const roadSource = instance.getSource("city-flood-roads") as maplibregl.GeoJSONSource;
+    const roadLayer = instance.getStyle().layers.find(layer => "source-layer" in layer && layer["source-layer"] === "transportation");
+    const roadTiles = roadLayer && "source" in roadLayer ? roadLayer.source : undefined;
+    const now = Date.now();
+    const zones = floodZones(reports, historyFloodId, now);
+    source.setData({ type: "FeatureCollection", features: reports.map(item => {
+      const active = activeFlood(item, now);
+      const radius = floodRadius(item);
+      const visibleRadius = radius && (active || item.id === historyFloodId);
+      return {
+        type: "Feature", geometry: { type: "Point", coordinates: [item.longitude, item.latitude] },
+        properties: { ...item, radius, icon: Object.hasOwn(incidentIcons, item.category) ? item.category : "other",
+          activeFlood: active,
+          floodLabel: visibleRadius ? (active ? `Ngập · ${radius} m` : `Vùng cũ · ${radius} m`) : "",
+          color: item.category === "flood" ? active ? floodLevel(item).color : "#475569" : (incidentIcons[item.category] ?? incidentIcons.other).color,
+          severityColor: item.severity ? incidentSeverities[item.severity].color : "#ffffff" },
+      };
+    }) });
+    areaSource.setData(floodAreas(zones));
+    function updateRoads() {
+      const features = roadTiles && zones.length && instance!.getZoom() >= floodRoadZoom
+        ? instance!.querySourceFeatures(roadTiles, { sourceLayer: "transportation" }) : [];
+      roadSource.setData(floodRoads(zones, features));
+    }
+    function roadTilesLoaded(event: maplibregl.MapSourceDataEvent) {
+      if (zones.length && event.sourceId === roadTiles && event.sourceDataType === "content" && event.isSourceLoaded) updateRoads();
+    }
+    updateRoads();
+    instance.on("moveend", updateRoads);
+    instance.on("sourcedata", roadTilesLoaded);
+    return () => { instance.off("moveend", updateRoads); instance.off("sourcedata", roadTilesLoaded); };
+  }, [ready, isEmbedded, reports, historyFloodId]);
 
   useEffect(() => {
     if (!ready) return;
@@ -278,14 +412,64 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const selectedPoint = nearestCell(points, metric, lng, lat);
   const forecast = (selectedPoint?.hourly[metric] ?? []).filter(({ time }) => time >= Date.now() / 1000 - 3600);
   const current = selectedPoint && readingAt(selectedPoint, metric, Date.now() / 1000);
+  const floodAlert = reports.filter(report => activeFlood(report)).sort((a, b) => floodLevel(b).rank - floodLevel(a).rank)[0];
+  const historicalFlood = reports.find(report => report.id === historyFloodId && !activeFlood(report));
+  const visibleFlood = historicalFlood ?? floodAlert;
+  const alertRadius = visibleFlood ? floodRadius(visibleFlood) : 0;
+  const locationName = selectedCampus?.properties.name ?? location?.name ?? `Trung tâm ${cities[city].label}`;
+  const chart = forecast.length ? <div className="h-36" aria-label={`Biểu đồ dự báo ${config.label}`}>
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={forecast} margin={{ left: 0, right: 14, top: 8 }}>
+        <XAxis dataKey="time" type="number" domain={["dataMin", "dataMax"]} minTickGap={20} tickFormatter={time => hour.format(time * 1000)} fontSize={10} />
+        <YAxis width={31} domain={metric === "temperature_2m" ? temperatureDomain : [0, "auto"]}
+          ticks={metric === "temperature_2m" ? temperatureTicks : undefined} allowDataOverflow={metric === "temperature_2m"}
+          interval={metric === "temperature_2m" ? 0 : "preserveEnd"} fontSize={9} />
+        <Tooltip labelFormatter={time => date.format(Number(time) * 1000)} formatter={value => [`${value} ${config.unit}`, config.label]} />
+        <Line type="linear" dataKey="value" stroke="#19805b" dot={false} strokeWidth={2} isAnimationActive={false} />
+      </LineChart>
+    </ResponsiveContainer>
+  </div> : <p role="status" className="text-sm">{loading ? "Đang lấy dự báo…" : "Chưa có dự báo mới cho chỉ số này."}</p>;
+  const chartBody = <div className="space-y-1">
+    <p className="text-xs"><strong>{locationName}</strong>
+      {current ? ` · ${display(current.value, displayUnit)} · ${date.format(current.time * 1000)}` : loading ? " · Đang lấy dữ liệu…" : " · Chưa có số liệu hiện tại."}
+    </p>
+    <p className="text-xs text-gray-600 dark:text-gray-400">Dự báo theo giờ · {config.unit} · giờ Việt Nam</p>
+    {chart}
+    {metric === "temperature_2m" && forecast.some(({ value }) => value < temperatureDomain[0] || value > temperatureDomain[1]) &&
+      <p className="text-xs">Có giá trị nằm ngoài phạm vi biểu đồ −8 đến 45 °C.</p>}
+  </div>;
+
+  function closeFilters() {
+    setFiltersOpen(false);
+    filtersButton.current?.focus();
+  }
+  const search = searchText(placeSearch);
+  const matchingLocations = locations.filter(item => item.id === selected || searchText(item.name).includes(search));
+  const matchingUniversities = universities.filter(item => item.properties.url === university || searchText(item.properties.name).includes(search));
 
   if (embedded) return <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />;
 
   return (
-    <main className="min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-      <PublicHeader />
-      <div className={`grid lg:h-screen lg:grid-cols-[minmax(300px,360px)_1fr] ${mobileEmbed ? "" : "pt-20 sm:pt-24"}`}>
-        <aside className="space-y-5 p-5 lg:overflow-y-auto">
+    <main className={`bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100 ${mobileEmbed ? "h-dvh overflow-hidden" : "min-h-screen"}`}>
+      {!mobileEmbed && <PublicHeader />}
+      <div className={mobileEmbed ? "relative h-full w-full overflow-hidden" : "grid pt-20 sm:pt-24 lg:h-screen lg:grid-cols-[minmax(300px,360px)_1fr]"}>
+        {mobileEmbed && <>
+          <details className="absolute left-2.5 top-2.5 z-20 w-fit max-w-[calc(100%-8.5rem)] rounded-xl border border-gray-200 bg-white/95 shadow-md open:w-72 dark:border-gray-700 dark:bg-gray-900/95">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 px-2.5 py-2 text-xs font-semibold [&::-webkit-details-marker]:hidden">
+              <ChartNoAxesCombined size={16} aria-hidden="true" /><span className="truncate">Biểu đồ · {mapMetricLabel}{current && ` · ${display(current.value, displayUnit)}`}</span>
+            </summary>
+            <div className="border-t border-gray-200 px-2.5 pb-2 pt-1 dark:border-gray-700">{chartBody}</div>
+          </details>
+          <button ref={filtersButton} type="button" aria-expanded={filtersOpen} aria-controls="city-map-filters"
+            className="absolute right-2.5 top-2.5 z-20 flex min-h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold shadow-md dark:border-gray-700 dark:bg-gray-900"
+            onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={16} aria-hidden="true" /> Bộ lọc</button>
+          {filtersOpen && <button type="button" tabIndex={-1} aria-label="Đóng bộ lọc" onClick={closeFilters} className="absolute inset-0 z-30 bg-black/35" />}
+        </>}
+        <aside id="city-map-filters" aria-label="Bộ lọc bản đồ" hidden={mobileEmbed && !filtersOpen}
+          className={mobileEmbed ? "absolute inset-y-0 right-0 z-40 w-[min(22rem,88%)] space-y-5 overflow-y-auto overscroll-contain bg-white p-4 shadow-xl dark:bg-gray-950" : "space-y-5 p-5 lg:overflow-y-auto"}>
+          {mobileEmbed && <button type="button" ref={closeButton} onClick={closeFilters} className="flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium">
+            <X size={16} aria-hidden="true" /> Đóng bộ lọc
+          </button>}
           <div>
             <h1 className="text-xl font-bold">Bản đồ môi trường đô thị</h1>
             <label className="mt-3 block text-sm font-medium" htmlFor="city-map-city">Thành phố</label>
@@ -308,23 +492,28 @@ export default function CityDataMap({ onLegacy, embedded }: {
           <div className="space-y-2">
             <label className="block text-sm font-medium" htmlFor="city-map-metric">Chỉ số môi trường</label>
             <select id="city-map-metric" value={metric} onChange={(event) => setMetric(event.target.value as Metric)} className="w-full rounded border border-gray-300 bg-transparent p-2 dark:bg-gray-900">
-              {Object.entries(metrics).map(([key, value]) => <option key={key} value={key}>{value.label} ({value.unit})</option>)}
+              {Object.entries(metrics).map(([key, value]) => <option key={key} value={key}>
+                {key === "precipitation" ? "Lượng mưa (mm/15 phút)" : `${value.label} (${value.unit})`}
+              </option>)}
             </select>
             <label className="block text-sm font-medium" htmlFor="city-map-scope">Hiển thị theo</label>
             <select id="city-map-scope" value={scope} onChange={(event) => setScope(event.target.value as MapScope)} className="w-full rounded border border-gray-300 bg-transparent p-2 dark:bg-gray-900">
               <option value="ward">Phường, xã và đặc khu</option>
               <option value="school">Cơ sở đại học và cao đẳng</option>
             </select>
+            <label className="block text-sm font-medium" htmlFor="city-map-search">Tìm khu vực hoặc trường</label>
+            <input id="city-map-search" type="search" value={placeSearch} onChange={event => setPlaceSearch(event.target.value)}
+              placeholder="Tên phường, xã hoặc cơ sở" className="w-full rounded border border-gray-300 bg-transparent p-2 dark:bg-gray-900" />
             {scope === "ward" && <select aria-label="Chọn phường, xã hoặc đặc khu" value={selected} className="w-full rounded border border-gray-300 bg-transparent p-2 dark:bg-gray-900" onChange={(event) => {
               const id = event.target.value;
               const ward = locations.find((item) => item.id === id);
               setSelected(id);
               setUniversity("");
               popup.current?.remove();
-              if (ward) { setSeaView(false); map.current?.flyTo({ center: ward.coordinates, zoom: 13 }); }
+              if (ward) { setSeaView(false); map.current?.flyTo({ center: ward.coordinates, zoom: 13 }); if (mobileEmbed) closeFilters(); }
             }}>
               <option value="">Đến một phường, xã hoặc đặc khu</option>
-              {locations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              {matchingLocations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>}
             <p className="text-xs text-gray-600 dark:text-gray-400">Màu thể hiện giá trị mô hình gần địa điểm. Nhiều địa điểm có thể dùng chung một mẫu. Bấm vào vùng hoặc điểm để xem giá trị và giờ dữ liệu.</p>
             {scope === "ward" && <p className="text-xs">
@@ -332,35 +521,17 @@ export default function CityDataMap({ onLegacy, embedded }: {
               {wards.metadata && ` · ${wards.features.length} đơn vị · ${wards.metadata.data_version}`}
               {wardsFailed && " · Chưa tải được ranh giới."}
             </p>}
-            {areaScale && <div aria-label={`Thang màu ${areaScale.unit}`}>
-              <p className="text-xs font-medium">{areaScale.unit}{areaMetric === "precipitation" && " · 0 không tô màu"}</p>
+            <div aria-label={`Thang màu ${displayUnit}`}>
+              <p className="text-xs font-medium">{displayUnit}{areaMetric === "precipitation" && " · 0 không tô màu"}</p>
               <div className="flex gap-1">
-                {areaScale.stops.map(([value, color]) => <div key={value} className="flex-1 text-center text-xs">
+                {(metric === "us_aqi" ? stops.filter(([value]) => [0, 51, 101, 151, 201, 301].includes(value)) : stops).map(([value, color]) => <div key={value} className="flex-1 text-center text-xs">
                   <div className="mb-0.5 h-2 rounded-sm" style={{ backgroundColor: color }} />{areaMetric === "precipitation" && value === 0 ? ">0" : value}
                 </div>)}
               </div>
-            </div>}
-            {metric === "us_aqi" && <div aria-label="Thang màu AQI Hoa Kỳ" className="flex gap-1">
-              {stops.filter(([value]) => [0, 51, 101, 151, 201, 301].includes(value)).map(([value, color]) => <div key={value} className="flex-1 text-center text-xs">
-                <div className="mb-0.5 h-2 rounded-sm" style={{ backgroundColor: color }} />{value}
-              </div>)}
-            </div>}
+            </div>
             <p className="text-xs"><a className="underline" href={config.air ? "https://open-meteo.com/en/docs/air-quality-api" : "https://open-meteo.com/en/docs"}>{config.air ? "Open-Meteo · Copernicus CAMS" : "Open-Meteo · Dự báo thời tiết"}</a>{checkedAt && ` · Lần kiểm tra ${date.format(new Date(checkedAt))}`}</p>
             {city === "danang" && <p className="text-xs">93 phường/xã có điểm mẫu. Thời tiết vùng mở rộng làm mới mỗi 2 giờ, khu vực trung tâm khoảng 5 phút.</p>}
-            <p className="text-xs">
-              <strong>{selectedCampus?.properties.name ?? location?.name ?? `Trung tâm ${cities[city].label}`}</strong>
-              {current ? ` · ${display(current.value, displayUnit)} · ${date.format(current.time * 1000)}` : loading ? " · Đang lấy dữ liệu…" : " · Chưa có giá trị gần thời điểm hiện tại."}
-            </p>
-            {forecast.length ? <div className="h-40" aria-label={`Biểu đồ dự báo ${config.label}`}>
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={forecast} margin={{ left: 0, right: 10 }}>
-                  <XAxis dataKey="time" minTickGap={20} tickFormatter={(time) => hour.format(time * 1000)} fontSize={10} />
-                  <YAxis width={36} unit={` ${config.unit}`} fontSize={9} />
-                  <Tooltip labelFormatter={(time) => date.format(Number(time) * 1000)} formatter={(value) => [`${value} ${config.unit}`, config.label]} />
-                  <Line type="linear" dataKey="value" stroke="#19805b" dot={false} strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div> : <p role="status" className="text-sm">{loading ? "Đang lấy dự báo…" : "Chưa có dự báo mới cho chỉ số này."}</p>}
+            {!mobileEmbed && chartBody}
           </div>
           <fieldset className="space-y-2">
             <legend className="mb-2 text-sm font-semibold">Địa điểm trên bản đồ</legend>
@@ -368,6 +539,13 @@ export default function CityDataMap({ onLegacy, embedded }: {
               <span className="h-3 w-3 rounded-full bg-amber-700" /> Sự cố đã duyệt
             </button>
             {showIncidents && <div className="space-y-2 text-xs">
+              <p><span className="font-semibold">Vùng cảnh báo ngập</span> hiện trong {floodWarningHours} giờ từ lần xác nhận gần nhất. Phóng to để xem các đoạn đường nằm trong vòng. Vòng thể hiện phạm vi cảnh báo quanh điểm báo cáo.</p>
+              <ul className="grid grid-cols-2 gap-1" aria-label="Bán kính cảnh báo ngập theo mức độ">
+                {Object.entries(floodLevels).map(([key, level]) => <li key={key} className="flex items-center gap-1.5">
+                  <span className="h-2 w-4 shrink-0 rounded" style={{backgroundColor: level.color}} />
+                  {incidentSeverities[key as IncidentSeverity].label} · {level.radius} m
+                </li>)}
+              </ul>
               <select aria-label="Lọc loại sự cố" value={incidentCategory} onChange={event => setIncidentCategory(event.target.value)} className="w-full rounded border p-2 dark:bg-gray-900">
                 <option value="">Tất cả loại sự cố</option>
                 {Object.entries(incidentCategories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -398,10 +576,11 @@ export default function CityDataMap({ onLegacy, embedded }: {
                 setSeaView(false);
                 setEnabled((current) => current.includes("university") ? current : [...current, "university"]);
                 map.current?.flyTo({ center: place.geometry.coordinates as [number, number], zoom: 15 });
+                if (mobileEmbed) closeFilters();
               }
             }}>
               <option value="">Chọn cơ sở</option>
-              {universities.map((place) => <option key={place.properties.url} value={place.properties.url}>{place.properties.name}</option>)}
+              {matchingUniversities.map((place) => <option key={place.properties.url} value={place.properties.url}>{place.properties.name}</option>)}
             </select>
             {selectedCampus && selectedPoint && <p className="text-xs">Biểu đồ dùng dữ liệu mô hình gần cơ sở đã chọn.</p>}
             {placesFailed && <p role="status" className="text-sm">Chưa tải được danh mục địa điểm.</p>}
@@ -410,7 +589,22 @@ export default function CityDataMap({ onLegacy, embedded }: {
           {city === "danang" && <SmartCampusPanel />}
           {!mobileEmbed && <button className="text-sm underline" type="button" onClick={onLegacy}>Mở bản đồ dữ liệu nội bộ</button>}
         </aside>
-        <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate order-first h-[50vh] min-w-0 lg:order-none lg:h-full" />
+        <div className={mobileEmbed ? "relative h-full w-full [&_.maplibregl-ctrl-top-right]:top-12!" : "relative order-first h-[50vh] min-w-0 lg:order-none lg:h-full"}>
+          <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />
+          {(visibleFlood || incidentError) && <div className="absolute bottom-11 left-2.5 z-10 max-w-[calc(100%-3.5rem)] rounded-lg border bg-white/95 px-3 py-2 text-xs text-slate-900 shadow"
+            style={{borderColor: visibleFlood && !historicalFlood ? floodLevel(visibleFlood).color : "#94a3b8"}} role="status">
+            {visibleFlood ? <>
+              <div className="flex items-baseline gap-2">
+                <button type="button" className="text-left font-semibold underline" onClick={() => {
+                  map.current?.flyTo({ center: [visibleFlood.longitude, visibleFlood.latitude], zoom: alertRadius >= 220 ? 15 : 16 });
+                }}>{historicalFlood ? "Vùng cảnh báo cũ" : "Cảnh báo ngập"} · {visibleFlood.flood_road || visibleFlood.title}{alertRadius ? ` · ${alertRadius} m` : ""}</button>
+                {historicalFlood && <button type="button" className="shrink-0 underline" onClick={() => setHistoryFloodId(undefined)}>Ẩn</button>}
+              </div>
+              <p className="mt-1">{historicalFlood ? "Chưa có xác nhận mới" : visibleFlood.severity ? incidentSeverities[visibleFlood.severity].label : "Chưa xếp mức"}
+                {" · "}{date.format(new Date(visibleFlood.flood_confirmed_at ?? visibleFlood.created_at))}</p>
+            </> : "Tạm thời chưa tải được báo cáo sự cố."}
+          </div>}
+        </div>
       </div>
     </main>
   );

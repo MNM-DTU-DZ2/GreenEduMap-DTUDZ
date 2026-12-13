@@ -13,6 +13,13 @@ from uuid import UUID
 router = APIRouter(prefix="/api/v1/user-data", tags=["User Data"])
 
 
+@router.get("/admin/{view}")
+async def admin_data(request: Request, view: str):
+    if view not in {"overview", "users", "logs"}:
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    return await proxy_to_auth(request, "GET", f"/admin/{view}", params=dict(request.query_params))
+
+
 @router.post("/incidents", status_code=201)
 async def submit_incident(request: Request, body: dict):
     return await proxy_to_auth(request, "POST", "/incidents", body=body)
@@ -20,9 +27,14 @@ async def submit_incident(request: Request, body: dict):
 
 @router.get("/incidents/{view}")
 async def list_incidents(request: Request, view: str):
-    if view not in {"mine", "public", "moderation"}:
+    if view not in {"mine", "public", "moderation", "notifications"}:
         return JSONResponse({"detail": "Not found"}, status_code=404)
     return await proxy_to_auth(request, "GET", f"/incidents/{view}", params=dict(request.query_params))
+
+
+@router.patch("/incidents/notifications/{notification_id}/read")
+async def read_incident_notification(request: Request, notification_id: UUID):
+    return await proxy_to_auth(request, "PATCH", f"/incidents/notifications/{notification_id}/read")
 
 
 @router.patch("/incidents/moderation/{report_id}")
