@@ -1,4 +1,4 @@
-# [Unreleased](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/compare/v1.2.0...d423b5d750393f7e7bc1bc4872b915a315a11d2f) (2026-12-10)
+# [Unreleased](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/compare/v1.2.0...cf899a27bca9b29759d97794a3ae3d7028381954) (2026-12-13)
 
 
 ### Bug Fixes
@@ -27,6 +27,7 @@
 * **deloy:** add SSL setup script and documentation ([b4daa79](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/b4daa79872d8a248cd5eb61b895748148a30288d))
 * **deploy:** add VPS deployment scripts and database seeding ([32eeceb](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/32eeceb6dffead57d38d85c6265b0d27cc1fb89c))
 * **deploy:** add VPS deployment scripts and database seeding ([7c6c617](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/7c6c617253f1bfbcae02ab1c8e6b336234e30dbe))
+* improve incident alerts and admin data ([cf899a2](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/cf899a27bca9b29759d97794a3ae3d7028381954))
 * Integrate HCMC data and fix map display issues ([b687b99](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/b687b993f03dd811333c40fc075c92d4400b395c))
 * integrate real API data ([d423b5d](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/d423b5d750393f7e7bc1bc4872b915a315a11d2f))
 * **map:** integrate real API data and fix service endpoints ([adbe432](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/adbe4328dafd3d32069f19d234c1aaae4a1b9bd4))
