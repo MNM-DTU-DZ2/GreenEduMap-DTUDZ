@@ -18,10 +18,10 @@
 
 import { ApiResponse } from './common';
 
-export type UserRole = 'student' | 'teacher' | 'parent' | 'researcher' | 'admin' | 'verifier';
+export type UserRole = 'student' | 'teacher' | 'parent' | 'researcher' | 'admin' | 'verifier' | 'school' | 'citizen' | 'volunteer' | 'developer';
 
 export interface User {
-    id: number;
+    id: string | number;
     username?: string;
     email: string;
     full_name: string;

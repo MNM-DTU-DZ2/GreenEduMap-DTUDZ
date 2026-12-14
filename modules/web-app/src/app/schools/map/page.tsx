@@ -16,14 +16,5 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import SchoolMap from "@/components/map/SchoolMap";
-
-export default function SchoolMapPage() {
-    return (
-        <div className="flex flex-col h-screen w-full">
-            <div className="flex-1 relative">
-                <SchoolMap />
-            </div>
-        </div>
-    );
-}
+import { redirect } from "next/navigation";
+export default function SchoolMapPage() { redirect("/map"); }

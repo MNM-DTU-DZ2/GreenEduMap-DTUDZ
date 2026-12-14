@@ -31,23 +31,10 @@ post_install do |installer|
 end
 ```
 
-```xml
-<!-- ios/Info.plist -->
-<key>MGLMapboxAccessToken</key>
-<string>pk.eyJ1IjoidmlldHZvMzcxIiwiYSI6ImNtZ3ZxazFmbDBndnMyanIxMzN0dHV1eGcifQ.lhk4cDYUEIozqnFfkSebaw</string>
-```
-
 ### 3. **Android Configuration**
 ```gradle
-// android/gradle.properties
-MAPBOX_DOWNLOADS_TOKEN=sk.eyJ1IjoidmlldHZvMzcxIiwiYSI6ImNtaHgxZmgxMDA1c2cyanM0bzh3ampmcDkifQ.Dt8r7flOpb0eJTL8cAou6Q
-```
-
-```xml
-<!-- android/AndroidManifest.xml -->
-<meta-data
-  android:name="MAPBOX_ACCESS_TOKEN"
-  android:value="pk.eyJ1IjoidmlldHZvMzcxIiwiYSI6ImNtZ3ZxazFmbDBndnMyanIxMzN0dHV1eGcifQ.lhk4cDYUEIozqnFfkSebaw" />
+# ~/.gradle/gradle.properties (tệp cấu hình Gradle của người dùng)
+MAPBOX_DOWNLOADS_TOKEN=YOUR_MAPBOX_DOWNLOADS_TOKEN
 ```
 
 ### 4. **Code Files**
@@ -55,8 +42,7 @@ MAPBOX_DOWNLOADS_TOKEN=sk.eyJ1IjoidmlldHZvMzcxIiwiYSI6ImNtaHgxZmgxMDA1c2cyanM0bz
 #### ✅ `src/config/env.ts`
 ```typescript
 export default {
-  MAPBOX_ACCESS_TOKEN: 'pk.eyJ1IjoidmlldHZvMzcxIiwiYSI6ImNtZ3ZxazFmbDBndnMyanIxMzN0dHV1eGcifQ.lhk4cDYUEIozqnFfkSebaw',
-  MAPBOX_DOWNLOADS_TOKEN: 'sk.eyJ1IjoidmlldHZvMzcxIiwiYSI6ImNtaHgxZmgxMDA1c2cyanM0bzh3ampmcDkifQ.Dt8r7flOpb0eJTL8cAou6Q',
+  MAPBOX_ACCESS_TOKEN: 'YOUR_MAPBOX_PUBLIC_TOKEN',
 }
 ```
 

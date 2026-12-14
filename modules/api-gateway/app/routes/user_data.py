@@ -5,11 +5,68 @@ Proxy routes for user favorites, contributions, activities, settings
 """
 
 from fastapi import APIRouter, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 import httpx
 from typing import Optional
+from uuid import UUID
 
 router = APIRouter(prefix="/api/v1/user-data", tags=["User Data"])
+
+
+@router.get("/school")
+async def school_data(request: Request):
+    return await proxy_to_auth(request, "GET", "/school", params=dict(request.query_params))
+
+
+@router.post("/school")
+async def save_school_item(request: Request, body: dict):
+    return await proxy_to_auth(request, "POST", "/school", body=body)
+
+
+@router.get("/published-courses")
+async def published_courses(request: Request):
+    return await proxy_to_auth(request, "GET", "/published-courses")
+
+
+@router.get("/admin/{view}")
+async def admin_data(request: Request, view: str):
+    if view not in {"overview", "users", "logs"}:
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    return await proxy_to_auth(request, "GET", f"/admin/{view}", params=dict(request.query_params))
+
+
+@router.post("/incidents", status_code=201)
+async def submit_incident(request: Request, body: dict):
+    return await proxy_to_auth(request, "POST", "/incidents", body=body)
+
+
+@router.get("/incidents/{view}")
+async def list_incidents(request: Request, view: str):
+    if view not in {"mine", "public", "moderation", "notifications"}:
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    return await proxy_to_auth(request, "GET", f"/incidents/{view}", params=dict(request.query_params))
+
+
+@router.patch("/incidents/notifications/{notification_id}/read")
+async def read_incident_notification(request: Request, notification_id: UUID):
+    return await proxy_to_auth(request, "PATCH", f"/incidents/notifications/{notification_id}/read")
+
+
+@router.patch("/incidents/moderation/{report_id}")
+async def moderate_incident(request: Request, report_id: UUID, body: dict):
+    return await proxy_to_auth(request, "PATCH", f"/incidents/moderation/{report_id}", body=body)
+
+
+@router.get("/incidents/moderation/{report_id}")
+async def incident_detail(request: Request, report_id: UUID):
+    return await proxy_to_auth(request, "GET", f"/incidents/moderation/{report_id}")
+
+
+@router.get("/incidents/{view}/{report_id}/photo")
+async def incident_photo(request: Request, view: str, report_id: UUID):
+    if view not in {"public", "moderation"}:
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    return await proxy_to_auth(request, "GET", f"/incidents/{view}/{report_id}/photo")
 
 AUTH_SERVICE_URL = "http://auth-service:8001"
 
@@ -48,6 +105,9 @@ async def proxy_to_auth(
             
             if response.status_code == 204:
                 return JSONResponse(content={"message": "Success"}, status_code=200)
+            if response.headers.get("content-type") == "image/jpeg":
+                return Response(content=response.content, media_type="image/jpeg",
+                                headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
             
             return JSONResponse(
                 content=response.json(),

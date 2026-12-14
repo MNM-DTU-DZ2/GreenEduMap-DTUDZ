@@ -103,6 +103,9 @@ export type RootStackParamList = {
   };
   ActionHistory: undefined;
   CommunityActions: undefined;
+  IncidentReports: undefined;
+  IncidentLocation: {latitude: number; longitude: number};
+  GreenBotChat: undefined;
   
   // ============================================================================
   // PROFILE & SETTINGS

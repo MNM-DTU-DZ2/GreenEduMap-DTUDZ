@@ -34,7 +34,8 @@ export default function ChatPage() {
     {
       id: "1",
       role: "assistant",
-      content: "Xin chào! Tôi là GreenBot, trợ lý AI của bạn về môi trường và phát triển bền vững. Tôi có thể giúp bạn với các câu hỏi về: 🌱 Hành động xanh, 📊 Dữ liệu môi trường, 💡 Ý tưởng bền vững, và nhiều hơn nữa!",
+      content: "Xin chào! Tôi là GreenBot, trợ lý AI của bạn về môi trường và phát triển bền vững. Tôi có thể giúp bạn với các câu hỏi về hành động xanh, dữ liệu môi trường và ý tưởng phát triển bền vững.\n\n" +
+        "Hello! I am GreenBot, your AI assistant for environmental information and sustainable development. I can help you with questions about green actions, environmental data and sustainable ideas.",
       timestamp: new Date(),
     },
   ]);
@@ -64,17 +65,37 @@ export default function ChatPage() {
     setInputValue("");
     setIsLoading(true);
 
-    // Simulate AI response
-    setTimeout(() => {
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4500";
+      const response = await fetch(`${apiUrl}/api/v1/ai/chat`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({message: inputValue}),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "Không thể kết nối GreenBot.");
+      }
+
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: `Đây là phản hồi từ GreenBot về: "${inputValue}". Tôi đang xử lý và sẽ đưa ra gợi ý hành động xanh phù hợp với bạn. Trong tương lai, đây sẽ được kết nối với API Coze hoặc Gemini để cung cấp câu trả lời thông minh hơn.`,
+        content: data.reply,
         timestamp: new Date(),
       };
       setMessages(prev => [...prev, aiResponse]);
+    } catch (error) {
+      setMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: error instanceof Error
+          ? `GreenBot tạm thời không phản hồi: ${error.message}`
+          : "GreenBot tạm thời không phản hồi.",
+        timestamp: new Date(),
+      }]);
+    } finally {
       setIsLoading(false);
-    }, 1000);
+    }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {

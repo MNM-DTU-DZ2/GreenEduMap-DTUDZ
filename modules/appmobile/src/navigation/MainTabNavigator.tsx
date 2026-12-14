@@ -27,15 +27,11 @@
  */
 
 import * as React from 'react';
-import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { theme, ICON_SIZE, SPACING } from '../theme';
-// import { theme } from '../theme/colors';
+import { theme } from '../theme/colors';
 import { RootStackParamList } from './types';
-import { useAuth } from '../contexts/AuthContext';
-import { useTranslation } from '../hooks/useTranslation';
 
 import AlertDemoScreen from '../screens/AlertDemoScreen';
 // ============================================================================
@@ -51,9 +47,11 @@ import OnboardingScreen from '../screens/OnboardingScreen';
 // ============================================================================
 // MAIN TAB SCREENS
 // ============================================================================
-import MapScreen from '../screens/MapScreenMapbox'; // Using Mapbox GL
+import MapScreen, {CityActionsScreen, IncidentLocationScreen} from '../screens/CityMapScreen';
 import LearnScreen from '../screens/LearnScreen';
 import ActionsScreen from '../screens/ActionsScreen';
+import IncidentReportsScreen from '../screens/IncidentReportsScreen';
+import GreenBotChatScreen from '../screens/GreenBotChatScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
 // ============================================================================
@@ -79,51 +77,33 @@ const Tab = createBottomTabNavigator<RootStackParamList>();
 // MAIN TABS COMPONENT
 // ============================================================================
 const MainTabs = () => {
-  // const { userRole } = useAuth();
-  const { user } = useAuth();
-  const { t } = useTranslation();
-
   const tabScreenOptions = {
     headerShown: false,
-    tabBarActiveTintColor: theme.colors.success,
+    tabBarActiveTintColor: theme.colors.primary,
     tabBarInactiveTintColor: theme.colors.textLight,
     tabBarStyle: {
       backgroundColor: theme.colors.white,
       borderTopColor: theme.colors.border,
-      borderTopWidth: 1,
-      paddingBottom: Platform.select({
-        ios: SPACING.md, // Extra padding for iOS home indicator
-        android: SPACING.sm,
-      }),
-      height: Platform.select({
-        ios: theme.layout.bottomTabHeight + 20, // Extra height for iOS
-        android: theme.layout.bottomTabHeight,
-      }),
-      ...theme.shadows.md,
+      elevation: 8,
+      shadowColor: theme.colors.primary,
+      shadowOffset: { width: 0, height: -4 },
+      shadowOpacity: 0.1,
+      shadowRadius: 12,
     },
     tabBarLabelStyle: {
-      fontFamily: theme.typography.fontFamily,
-      fontSize: theme.typography.fontSize.xs,
-      fontWeight: '600' as any,
-      marginTop: 2,
-    },
-    tabBarIconStyle: {
-      marginTop: 4,
+      fontSize: 12,
+      fontWeight: '600' as const,
     },
   };
 
   return (
-    <Tab.Navigator screenOptions={tabScreenOptions}
-      screenListeners={({ route }) => ({
-        tabPress: () => console.log(`[MainTabs] tabPress: ${route.name}`),
-        focus: () => console.log(`[MainTabs] focus: ${route.name}`),
-      })}>
+    <Tab.Navigator screenOptions={tabScreenOptions}>
       {/* Map Tab - Environmental Monitoring */}
       <Tab.Screen
         name="Map"
         component={MapScreen}
         options={{
-          title: 'Map',
+          title: 'Bản đồ',
           tabBarIcon: ({ color, size }) => (
             <Icon name="map-marker-radius" size={size} color={color} />
           ),
@@ -135,7 +115,7 @@ const MainTabs = () => {
         name="Learn"
         component={LearnScreen}
         options={{
-          title: 'Learn',
+          title: 'Học tập',
           tabBarIcon: ({ color, size }) => (
             <Icon name="book-open-variant" size={size} color={color} />
           ),
@@ -147,9 +127,19 @@ const MainTabs = () => {
         name="Actions"
         component={ActionsScreen}
         options={{
-          title: 'Actions',
+          title: 'Hành động',
           tabBarIcon: ({ color, size }) => (
             <Icon name="leaf" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="GreenBotChat"
+        component={GreenBotChatScreen}
+        options={{
+          title: 'ChatBox',
+          tabBarIcon: ({ color, size }) => (
+            <Icon name="account" size={size} color={color} />
           ),
         }}
       />
@@ -159,12 +149,14 @@ const MainTabs = () => {
         name="Profile"
         component={ProfileScreen}
         options={{
-          title: 'Profile',
+          title: 'Hồ sơ',
           tabBarIcon: ({ color, size }) => (
             <Icon name="account" size={size} color={color} />
           ),
         }}
       />
+      
+      
     </Tab.Navigator>
   );
 };
@@ -203,6 +195,10 @@ const MainNavigator = () => {
       {/* ========== MAIN APP ========== */}
       <Stack.Group>
         <Stack.Screen name="MainTabs" component={MainTabs} />
+        <Stack.Screen name="CommunityActions" component={CityActionsScreen} />
+        <Stack.Screen name="IncidentReports" component={IncidentReportsScreen} />
+        <Stack.Screen name="GreenBotChat" component={GreenBotChatScreen} />
+        <Stack.Screen name="IncidentLocation" component={IncidentLocationScreen} />
       </Stack.Group>
 
       {/* ========== PROFILE & SETTINGS ========== */}
@@ -237,7 +233,6 @@ const MainNavigator = () => {
       {/* <Stack.Screen name="AddGreenAction" component={AddGreenActionScreen} /> */}
       {/* <Stack.Screen name="ActionDetail" component={ActionDetailScreen} /> */}
       {/* <Stack.Screen name="ActionHistory" component={ActionHistoryScreen} /> */}
-      {/* <Stack.Screen name="CommunityActions" component={CommunityActionsScreen} /> */}
 
       {/* Settings & Data */}
       {/* <Stack.Screen name="EnvironmentalSettings" component={EnvironmentalSettingsScreen} /> */}

@@ -32,6 +32,7 @@ from app.dependencies import (
 )
 from app.schemas import (
     UserCreate,
+    UserRole,
     UserResponse,
     UserUpdate,
     LoginRequest,
@@ -85,7 +86,13 @@ app.add_middleware(
 
 # Include User Data Router
 from app.router_user_data import router as user_data_router
+from app.router_incidents import router as incidents_router
+from app.router_admin import router as admin_router
+from app.router_school import router as school_router
 app.include_router(user_data_router)
+app.include_router(incidents_router)
+app.include_router(admin_router)
+app.include_router(school_router)
 
 
 # ================================
@@ -125,9 +132,9 @@ async def register(
     - **password**: Strong password (min 8 chars)
     - **full_name**: Optional - user's full name
     - **phone**: Optional - contact phone number
-    - **role**: User role (citizen, volunteer, developer, school, admin)
+    Accounts created by public registration have the citizen role.
     """
-    user = await auth_service.register_user(user_data)
+    user = await auth_service.register_user(user_data.model_copy(update={"role": UserRole.CITIZEN}))
     return user
 
 

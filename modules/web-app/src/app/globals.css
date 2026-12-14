@@ -790,3 +790,30 @@ span.flatpickr-weekday,
 
 
 
+.maplibregl-popup.greenedu-city-popup {
+  z-index: 3;
+}
+
+.greenedu-city-popup .maplibregl-popup-content {
+  color: #172554;
+  background: #fff;
+  padding: 12px 42px 12px 14px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.greenedu-city-popup .maplibregl-popup-close-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 4px;
+  border-radius: 6px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.greenedu-city-popup .maplibregl-popup-close-button:focus-visible {
+  outline: 2px solid #2459ae;
+  outline-offset: -2px;
+}

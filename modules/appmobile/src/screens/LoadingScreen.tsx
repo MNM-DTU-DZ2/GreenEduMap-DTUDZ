@@ -1,20 +1,20 @@
-// /*
-//  * GreenEduMap-DTUDZ - Open Data Platform for Green Urban Development
-//  * Copyright (C) 2025 DTU-DZ2 Team
-//  *
-//  * This program is free software: you can redistribute it and/or modify
-//  * it under the terms of the GNU General Public License as published by
-//  * the Free Software Foundation, either version 3 of the License, or
-//  * (at your option) any later version.
-//  *
-//  * This program is distributed in the hope that it will be useful,
-//  * but WITHOUT ANY WARRANTY; without even the implied warranty of
-//  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-//  * GNU General Public License for more details.
-//  *
-//  * You should have received a copy of the GNU General Public License
-//  * along with this program. If not, see <https://www.gnu.org/licenses/>.
-//  */
+/*
+ * GreenEduMap-DTUDZ - Open Data Platform for Green Urban Development
+ * Copyright (C) 2025 DTU-DZ2 Team
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 
 import React, { useEffect } from 'react';
 import {
@@ -23,11 +23,8 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../contexts/AuthContext';
 import { theme } from '../theme/colors';
-import { getToken } from '../utils/TokenManager';
-import api from '../utils/Api';
 
 interface LoadingScreenProps {
   navigation: any;
@@ -39,23 +36,8 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ navigation }) => {
 
 
   useEffect(() => {
-    const checkLogin = async () => {
-      try {
-        await new Promise((resolve: any) => setTimeout(resolve, 1500));
-        const res = await api.get('/auth/validate-token');
-        console.log('Validate token response:', res.data);
-        if (res.data?.valid) {
-          navigation.replace('MainTabs');
-        } else {
-          navigation.replace('Login');
-        }
-      } catch (error) {
-        console.error('Error checking login:', error);
-        navigation.replace('Login');
-      }
-    }
-    checkLogin();
-  }, [navigation]);
+    if (!loading) navigation.replace(isAuthenticated ? 'MainTabs' : 'Login');
+  }, [isAuthenticated, loading, navigation]);
 
   return (
     <View style={styles.container}>
@@ -90,6 +72,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default LoadingScreen; 
-
-
+export default LoadingScreen;

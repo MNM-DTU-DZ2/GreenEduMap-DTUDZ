@@ -75,7 +75,7 @@ class UserFavoriteResponse(UserFavoriteBase):
     user_id: UUID4
     created_at: datetime
     updated_at: datetime
-    
+
     class Config:
         from_attributes = True
 
@@ -121,7 +121,7 @@ class UserContributionResponse(UserContributionBase):
     reviewed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
-    
+
     class Config:
         from_attributes = True
 
@@ -147,7 +147,7 @@ class UserActivityResponse(UserActivityBase):
     id: UUID4
     user_id: UUID4
     created_at: datetime
-    
+
     class Config:
         from_attributes = True
 
@@ -191,7 +191,7 @@ class UserSettingsResponse(UserSettingsBase):
     user_id: UUID4
     created_at: datetime
     updated_at: datetime
-    
+
     class Config:
         from_attributes = True
 

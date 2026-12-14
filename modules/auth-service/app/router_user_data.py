@@ -16,6 +16,7 @@ from app.core.database import get_db
 from app.dependencies import get_current_active_user, require_role
 from app.models import User
 from app.models_user_data import UserFavorite, UserContribution, UserActivity, UserSettings
+from app.router_incidents import INCIDENT_TYPE
 from app.schemas_user_data import (
     UserFavoriteCreate, UserFavoriteUpdate, UserFavoriteResponse, UserFavoriteListResponse,
     UserContributionCreate, UserContributionUpdate, UserContributionResponse, UserContributionListResponse,
@@ -138,7 +139,7 @@ async def list_contributions(
     status_filter: Optional[str] = Query(None, alias="status"),
 ):
     """Get current user's contributions."""
-    query = select(UserContribution).where(UserContribution.user_id == current_user.id)
+    query = select(UserContribution).where(UserContribution.user_id == current_user.id, UserContribution.type != INCIDENT_TYPE)
     
     if type:
         query = query.where(UserContribution.type == type)
@@ -168,7 +169,8 @@ async def list_public_contributions(
     query = select(UserContribution).where(
         and_(
             UserContribution.is_public == True,
-            UserContribution.status == "approved"
+            UserContribution.status == "approved",
+            UserContribution.type != INCIDENT_TYPE
         )
     )
     
@@ -226,7 +228,7 @@ async def get_contribution(
 ):
     """Get a specific contribution."""
     result = await db.execute(
-        select(UserContribution).where(UserContribution.id == contribution_id)
+        select(UserContribution).where(UserContribution.id == contribution_id, UserContribution.type != INCIDENT_TYPE)
     )
     contribution = result.scalar_one_or_none()
     
@@ -259,6 +261,7 @@ async def update_contribution(
         select(UserContribution).where(
             and_(
                 UserContribution.id == contribution_id,
+                UserContribution.type != INCIDENT_TYPE,
                 UserContribution.user_id == current_user.id
             )
         )
@@ -292,7 +295,7 @@ async def review_contribution(
 ):
     """Review (approve/reject) a contribution. Admin only."""
     result = await db.execute(
-        select(UserContribution).where(UserContribution.id == contribution_id)
+        select(UserContribution).where(UserContribution.id == contribution_id, UserContribution.type != INCIDENT_TYPE)
     )
     contribution = result.scalar_one_or_none()
     
@@ -321,7 +324,7 @@ async def delete_contribution(
 ):
     """Delete a contribution."""
     result = await db.execute(
-        select(UserContribution).where(UserContribution.id == contribution_id)
+        select(UserContribution).where(UserContribution.id == contribution_id, UserContribution.type != INCIDENT_TYPE)
     )
     contribution = result.scalar_one_or_none()
     

@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import PublicHeader from "@/components/common/PublicHeader";
 import { useGreenCourses } from "@/hooks/useSchools";
+import { useQuery } from "@tanstack/react-query";
 
 // Category icons
 const categoryIcons: Record<string, any> = {
@@ -59,7 +60,17 @@ export default function CoursesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-  const { data: courses, isLoading } = useGreenCourses(0, 100);
+  const legacy = useGreenCourses(0, 100);
+  const published = useQuery({
+    queryKey: ["published-courses"], staleTime: 0,
+    queryFn: async () => {
+      const response = await fetch("/api/published-courses", {cache: "no-store"});
+      if (!response.ok) throw new Error();
+      return response.json() as Promise<{id: string; title: string; description: string; lessons: string[]}[]>;
+    },
+  });
+  const courses = [...(published.data ?? []).map(entry => ({...entry, category: "General", is_active: true})), ...(legacy.data ?? [])];
+  const isLoading = published.isPending && legacy.isPending;
 
   // Filter courses
   const filteredCourses = courses?.filter((course: any) => {
@@ -93,6 +104,7 @@ export default function CoursesPage() {
           </p>
         </motion.div>
 
+        {published.isError && <p role="alert">Chưa tải được bài học từ nhà trường. <button onClick={() => void published.refetch()}>Thử lại</button></p>}
         {/* Search & Filter */}
         <div className="mb-8 space-y-4">
           {/* Search Bar */}
@@ -211,7 +223,7 @@ export default function CoursesPage() {
                   className="group relative p-6 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-2xl transition-all cursor-pointer overflow-hidden"
                 >
                   {/* Gradient Overlay */}
-                  <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-0 group-hover:opacity-5 transition-opacity`} />
+                  <div aria-hidden="true" className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${gradient} opacity-0 group-hover:opacity-5 transition-opacity`} />
 
                   {/* Active Badge */}
                   {course.is_active && (
@@ -265,6 +277,10 @@ export default function CoursesPage() {
                     )}
                   </div>
 
+                  {course.lessons?.map((body: string, index: number) => <details key={index} className="my-3 rounded-lg border p-3">
+                    <summary className="cursor-pointer font-semibold">Bài {index + 1}</summary>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm">{body}</p>
+                  </details>)}
                   {/* Category Badge */}
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 dark:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-300">
                     {course.category || "General"}

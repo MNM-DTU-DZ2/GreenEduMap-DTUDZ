@@ -20,24 +20,24 @@ TRUNCATE TABLE user_settings CASCADE;
 -- ============================================
 -- USER SETTINGS (for all users)
 -- ============================================
-INSERT INTO user_settings (user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
-SELECT id, true, true, true, 'vi', 'dark', 'TP. Hồ Chí Minh', 'private', '{"dashboard_layout": "admin"}'
+INSERT INTO user_settings (id, user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
+SELECT gen_random_uuid(), id, true, true, true, 'vi', 'dark', 'TP. Hồ Chí Minh', 'private', '{"dashboard_layout": "admin"}'
 FROM users WHERE email = 'admin@greenedumap.vn';
 
-INSERT INTO user_settings (user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
-SELECT id, true, false, true, 'en', 'dark', 'TP. Hồ Chí Minh', 'public', '{"api_console": true}'
+INSERT INTO user_settings (id, user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
+SELECT gen_random_uuid(), id, true, false, true, 'en', 'dark', 'TP. Hồ Chí Minh', 'public', '{"api_console": true}'
 FROM users WHERE email = 'dev@greenedumap.vn';
 
-INSERT INTO user_settings (user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
-SELECT id, true, true, true, 'vi', 'light', 'Đà Nẵng', 'public', '{"school_dashboard": true}'
+INSERT INTO user_settings (id, user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
+SELECT gen_random_uuid(), id, true, true, true, 'vi', 'light', 'Đà Nẵng', 'public', '{"school_dashboard": true}'
 FROM users WHERE email = 'school1@dtu.edu.vn';
 
-INSERT INTO user_settings (user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
-SELECT id, true, true, true, 'vi', 'light', 'TP. Hồ Chí Minh', 'public', '{"volunteer_mode": true}'
+INSERT INTO user_settings (id, user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
+SELECT gen_random_uuid(), id, true, true, true, 'vi', 'light', 'TP. Hồ Chí Minh', 'public', '{"volunteer_mode": true}'
 FROM users WHERE email = 'volunteer1@gmail.com';
 
-INSERT INTO user_settings (user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
-SELECT id, true, false, true, 'vi', 'light', 'TP. Hồ Chí Minh', 'friends', '{"first_login": false}'
+INSERT INTO user_settings (id, user_id, notification_enabled, email_notifications, push_notifications, language, theme, default_city, privacy_level, data)
+SELECT gen_random_uuid(), id, true, false, true, 'vi', 'light', 'TP. Hồ Chí Minh', 'friends', '{"first_login": false}'
 FROM users WHERE email = 'citizen1@gmail.com';
 
 -- ============================================
@@ -214,6 +214,109 @@ SELECT u.id, 'create', 'contribution', c.id, 'Góp ý cải thiện công viên'
 FROM users u, user_contributions c
 WHERE u.email = 'citizen1@gmail.com' AND c.type = 'feedback'
 LIMIT 1;
+
+-- ============================================
+-- BASELINE FLOOD RISK - Thanh Khe, Da Nang
+-- Source: UBND TP Da Nang, Decision 1657, Appendix VIa
+-- These are baseline risk entries, not confirmed real-time reports.
+-- ============================================
+INSERT INTO user_contributions (
+    user_id, type, title, description, location, latitude, longitude,
+    address, status, is_public, data, reviewed_at
+)
+SELECT u.id, 'incident_report',
+       'Nguy cơ ngập - Nguyễn Văn Linh – Hàm Nghi',
+       'Khu vực có nguy cơ ngập nền theo Quyết định 1657 và Phụ lục VIa của UBND TP Đà Nẵng.',
+       ST_GeogFromText('SRID=4326;POINT(108.2104 16.0614)'), 16.0614, 108.2104,
+       'Nguyễn Văn Linh – Hàm Nghi, Phường Thanh Khê, Đà Nẵng',
+       'approved', true,
+       '{"category":"flood","severity":"moderate","accuracy":100,"flood_road":"Nguyễn Văn Linh – Hàm Nghi","record_type":"baseline_risk","source":"UBND TP Đà Nẵng - Quyết định 1657 - Phụ lục VIa","has_photo":false}',
+       NOW()
+FROM users u WHERE u.email = 'volunteer1@gmail.com';
+
+INSERT INTO user_contributions (
+    user_id, type, title, description, location, latitude, longitude,
+    address, status, is_public, data, reviewed_at
+)
+SELECT u.id, 'incident_report',
+       'Nguy cơ ngập - Lê Duẩn',
+       'Tuyến Lê Duẩn từ Ống Ích Khiêm đến Hoàng Hoa Thám nằm trong danh mục ngập nền Thanh Khê.',
+       ST_GeogFromText('SRID=4326;POINT(108.2140 16.0687)'), 16.0687, 108.2140,
+       'Lê Duẩn, từ Ống Ích Khiêm đến Hoàng Hoa Thám, Phường Thanh Khê, Đà Nẵng',
+       'approved', true,
+       '{"category":"flood","severity":"moderate","accuracy":100,"flood_road":"Lê Duẩn, từ Ống Ích Khiêm đến Hoàng Hoa Thám","record_type":"baseline_risk","source":"UBND TP Đà Nẵng - Quyết định 1657 - Phụ lục VIa","has_photo":false}',
+       NOW()
+FROM users u WHERE u.email = 'volunteer1@gmail.com';
+
+INSERT INTO user_contributions (
+    user_id, type, title, description, location, latitude, longitude,
+    address, status, is_public, data, reviewed_at
+)
+SELECT u.id, 'incident_report',
+       'Nguy cơ ngập - Hà Huy Tập',
+       'Vị trí trước Trường Huỳnh Ngọc Huệ thuộc danh mục nguy cơ ngập nền của Thanh Khê.',
+       ST_GeogFromText('SRID=4326;POINT(108.2075 16.0642)'), 16.0642, 108.2075,
+       'Hà Huy Tập, trước Trường Huỳnh Ngọc Huệ, Phường Thanh Khê, Đà Nẵng',
+       'approved', true,
+       '{"category":"flood","severity":"moderate","accuracy":100,"flood_road":"Hà Huy Tập, trước Trường Huỳnh Ngọc Huệ","record_type":"baseline_risk","source":"UBND TP Đà Nẵng - Quyết định 1657 - Phụ lục VIa","has_photo":false}',
+       NOW()
+FROM users u WHERE u.email = 'volunteer1@gmail.com';
+
+INSERT INTO user_contributions (
+    user_id, type, title, description, location, latitude, longitude,
+    address, status, is_public, data, reviewed_at
+)
+SELECT u.id, 'incident_report',
+       'Nguy cơ ngập - Nguyễn Đình Tựu',
+       'Tuyến từ Hồ Tương đến Nguyễn Phước Thái thuộc danh mục nguy cơ ngập nền của Thanh Khê.',
+       ST_GeogFromText('SRID=4326;POINT(108.1840 16.0700)'), 16.0700, 108.1840,
+       'Nguyễn Đình Tựu, từ Hồ Tương đến Nguyễn Phước Thái, Phường Thanh Khê, Đà Nẵng',
+       'approved', true,
+       '{"category":"flood","severity":"moderate","accuracy":100,"flood_road":"Nguyễn Đình Tựu, từ Hồ Tương đến Nguyễn Phước Thái","record_type":"baseline_risk","source":"UBND TP Đà Nẵng - Quyết định 1657 - Phụ lục VIa","has_photo":false}',
+       NOW()
+FROM users u WHERE u.email = 'volunteer1@gmail.com';
+
+INSERT INTO user_contributions (
+    user_id, type, title, description, location, latitude, longitude,
+    address, status, is_public, data, reviewed_at
+)
+SELECT u.id, 'incident_report',
+       'Nguy cơ ngập - Trường Chinh',
+       'Vị trí trước Trường Nguyễn Đình Chiểu thuộc danh mục nguy cơ ngập nền của Thanh Khê.',
+       ST_GeogFromText('SRID=4326;POINT(108.1875 16.0618)'), 16.0618, 108.1875,
+       'Trường Chinh, trước Trường Nguyễn Đình Chiểu, Phường Thanh Khê, Đà Nẵng',
+       'approved', true,
+       '{"category":"flood","severity":"moderate","accuracy":100,"flood_road":"Trường Chinh, trước Trường Nguyễn Đình Chiểu","record_type":"baseline_risk","source":"UBND TP Đà Nẵng - Quyết định 1657 - Phụ lục VIa","has_photo":false}',
+       NOW()
+FROM users u WHERE u.email = 'volunteer1@gmail.com';
+
+INSERT INTO user_contributions (
+    user_id, type, title, description, location, latitude, longitude,
+    address, status, is_public, data, reviewed_at
+)
+SELECT u.id, 'incident_report',
+       'Nguy cơ ngập - Ngã tư Huỳnh Ngọc Huệ – Trần Xuân Lê',
+       'Ngã tư thuộc danh mục nguy cơ ngập nền Thanh Khê theo Quyết định 1657.',
+       ST_GeogFromText('SRID=4326;POINT(108.2020 16.0680)'), 16.0680, 108.2020,
+       'Ngã tư Huỳnh Ngọc Huệ – Trần Xuân Lê, Phường Thanh Khê, Đà Nẵng',
+       'approved', true,
+       '{"category":"flood","severity":"moderate","accuracy":100,"flood_road":"Ngã tư Huỳnh Ngọc Huệ – Trần Xuân Lê","record_type":"baseline_risk","source":"UBND TP Đà Nẵng - Quyết định 1657 - Phụ lục VIa","has_photo":false}',
+       NOW()
+FROM users u WHERE u.email = 'volunteer1@gmail.com';
+
+INSERT INTO user_contributions (
+    user_id, type, title, description, location, latitude, longitude,
+    address, status, is_public, data, reviewed_at
+)
+SELECT u.id, 'incident_report',
+       'Nguy cơ ngập - Kỳ Đồng',
+       'Tuyến Kỳ Đồng từ Hà Đông 1 đến Nguyễn Đức Trung thuộc danh mục ngập nền Thanh Khê.',
+       ST_GeogFromText('SRID=4326;POINT(108.1960 16.0710)'), 16.0710, 108.1960,
+       'Kỳ Đồng, từ Hà Đông 1 đến Nguyễn Đức Trung, Phường Thanh Khê, Đà Nẵng',
+       'approved', true,
+       '{"category":"flood","severity":"moderate","accuracy":100,"flood_road":"Kỳ Đồng, từ Hà Đông 1 đến Nguyễn Đức Trung","record_type":"baseline_risk","source":"UBND TP Đà Nẵng - Quyết định 1657 - Phụ lục VIa","has_photo":false}',
+       NOW()
+FROM users u WHERE u.email = 'volunteer1@gmail.com';
 
 -- ============================================
 -- SUMMARY

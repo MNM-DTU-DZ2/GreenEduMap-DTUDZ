@@ -22,6 +22,7 @@
  */
 
 const env = {
+  // WEB_MAP_URL: 'https://greenedumap.io.vn/map',
   // API URL
   API_URL: 'https://api.example.com',
   

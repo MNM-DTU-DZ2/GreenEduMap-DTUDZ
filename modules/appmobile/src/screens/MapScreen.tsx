@@ -239,7 +239,7 @@ const MapScreen: StackScreen<'Map'> = ({ navigation }) => {
           );
           setLoading(false);
         },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000, forceLocationManager: Platform.OS === 'android' }
       );
     } catch (error) {
       console.error('Get location error:', error);

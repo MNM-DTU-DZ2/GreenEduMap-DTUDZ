@@ -22,15 +22,15 @@ import { useState, Suspense, useEffect, useRef } from "react";
 import PublicHeader from "@/components/common/PublicHeader";
 import MapSidebar from "@/components/map/MapSidebar";
 import SearchBar from "@/components/map/SearchBar";
+import SmartCampusPanel from "@/components/map/SmartCampusPanel";
+import CityDataMap from "@/components/map/CityDataMap";
+import { vietnamBasemapUrl } from "@/lib/map-config";
 import DetailPanel from "@/components/map/DetailPanel";
 import { AirQualityData } from "@/hooks/useAirQuality";
 import { useRealtimeData } from "@/hooks/useRealtimeData";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-// MapTiler configuration
-const MAPTILER_API_KEY = process.env.NEXT_PUBLIC_MAPTILER_API_KEY || "dpmkld1oGcbPpGtsRgKX";
-const MAPTILER_STYLE = `https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_API_KEY}`;
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
 type HeatmapLayerType = "aqi" | "temperature";
@@ -308,7 +308,7 @@ function MapContent() {
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: MAPTILER_STYLE,
+      style: vietnamBasemapUrl,
       center: [106.6297, 10.8231], // TP.HCM
       zoom: 11,
       pitch: 45,
@@ -890,6 +890,7 @@ function MapContent() {
         {/* Enhanced Sidebar with Heatmap & Icon Controls */}
         <div className="absolute left-0 top-20 sm:top-24 bottom-0 w-80 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl shadow-2xl z-10 overflow-y-auto">
           <div className="p-6">
+            <SmartCampusPanel />
             <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
               Lớp dữ liệu
             </h2>
@@ -1061,6 +1062,8 @@ function MapContent() {
 }
 
 export default function MapPage() {
+  const [legacy, setLegacy] = useState(false);
+  if (!legacy) return <CityDataMap onLegacy={() => setLegacy(true)} />;
   return (
     <Suspense
       fallback={
@@ -1069,6 +1072,7 @@ export default function MapPage() {
         </div>
       }
     >
+      <button type="button" onClick={() => setLegacy(false)} className="fixed bottom-4 right-4 z-50 rounded bg-white px-3 py-2 text-sm text-gray-900 shadow">Bản đồ ba thành phố</button>
       <MapContent />
     </Suspense>
   );

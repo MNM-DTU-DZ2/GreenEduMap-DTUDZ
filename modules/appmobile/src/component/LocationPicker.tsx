@@ -22,15 +22,13 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Platform,
-  PermissionsAndroid,
   Modal,
   Dimensions,
   Alert,
   SafeAreaView,
 } from 'react-native';
 import MapView, { Marker, Region } from 'react-native-maps';
-import Geolocation from 'react-native-geolocation-service';
+import {getPosition} from '../utils/preciseLocation';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { theme } from '../theme/colors';
 
@@ -49,8 +47,8 @@ interface LocationPickerProps {
 }
 
 const DEFAULT_LOCATION = {
-  latitude: 28.6139,
-  longitude: 77.2090, //New Delhi, India coordinates
+  latitude: 16.064,
+  longitude: 108.206, // Initial map center only, never submitted as GPS
 };
 
 const LocationPicker: React.FC<LocationPickerProps> = ({
@@ -68,40 +66,6 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   const [mapReady, setMapReady] = useState(false);
   const [addressText, setAddressText] = useState<string | null>(null);
 
-  const requestLocationPermission = async () => {
-    try {
-      if (Platform.OS === 'ios') {
-        const auth = await Geolocation.requestAuthorization('whenInUse');
-        if (auth === 'granted') {
-          return true;
-        }
-      } else {
-        const granted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-          {
-            title: 'Location Permission',
-            message: 'AgriCred needs access to your location to mark your farm location.',
-            buttonNeutral: 'Ask Me Later',
-            buttonNegative: 'Cancel',
-            buttonPositive: 'OK',
-          },
-        );
-        if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-          return true;
-        }
-      }
-      Alert.alert(
-        'Permission Denied',
-        'Location permission is required to use this feature. Please enable it in your device settings.',
-        [{ text: 'OK' }]
-      );
-      return false;
-    } catch (err) {
-      console.warn(err);
-      return false;
-    }
-  };
-
   const animateToLocation = (location: Location) => {
     mapRef.current?.animateToRegion({
       latitude: location.latitude,
@@ -113,36 +77,15 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
 
   const getCurrentLocation = async () => {
     try {
-      const hasPermission = await requestLocationPermission();
-      if (!hasPermission) {
-        return;
-      }
-
-      Geolocation.getCurrentPosition(
-        position => {
-          const location = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          };
-          setCurrentLocation(location);
-          setSelectedLocation(location);
-          onChange(location);
-          fetchAddress(location.latitude, location.longitude);
-          animateToLocation(location);
-          console.log('Current location:', location);
-        },
-        error => {
-          console.error(error);
-          Alert.alert(
-            'Error',
-            'Could not get your location. Please try again or select manually.',
-            [{ text: 'OK' }]
-          );
-        },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
-      );
+      const {latitude,longitude}=await getPosition();
+      const location={latitude,longitude};
+      setCurrentLocation(location);
+      setSelectedLocation(location);
+      onChange(location);
+      fetchAddress(latitude,longitude);
+      animateToLocation(location);
     } catch (error) {
-      console.error(error);
+      Alert.alert('Vị trí',error instanceof Error?error.message:'Không lấy được vị trí.');
     }
   };
 
@@ -243,8 +186,8 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
                 ref={mapRef}
                 style={styles.map}
                 initialRegion={{
-                  latitude: selectedLocation?.latitude || DEFAULT_LOCATION.latitude,
-                  longitude: selectedLocation?.longitude || DEFAULT_LOCATION.longitude,
+                  latitude: selectedLocation?.latitude ?? DEFAULT_LOCATION.latitude,
+                  longitude: selectedLocation?.longitude ?? DEFAULT_LOCATION.longitude,
                   latitudeDelta: 0.0922,
                   longitudeDelta: 0.0421,
                 }}
@@ -280,7 +223,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.md,
   },
   label: {
-    fontFamily: theme.typography.fontFamily.medium,
+    fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.text,
     marginBottom: theme.spacing.xs,
@@ -309,7 +252,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     flex: 1,
-    fontFamily: theme.typography.fontFamily.regular,
+    fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.text,
   },
@@ -317,7 +260,7 @@ const styles = StyleSheet.create({
     color: theme.colors.textLight,
   },
   errorText: {
-    fontFamily: theme.typography.fontFamily.regular,
+    fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.error,
     marginTop: theme.spacing.xs,
@@ -342,7 +285,7 @@ const styles = StyleSheet.create({
     borderBottomColor: theme.colors.border,
   },
   modalTitle: {
-    fontFamily: theme.typography.fontFamily.medium,
+    fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.fontSize.lg,
     color: theme.colors.text,
   },
@@ -376,7 +319,7 @@ const styles = StyleSheet.create({
   },
   currentLocationText: {
     marginLeft: theme.spacing.sm,
-    fontFamily: theme.typography.fontFamily.medium,
+    fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.white,
   },
@@ -388,9 +331,9 @@ const styles = StyleSheet.create({
   },
   confirmButtonText: {
     color: theme.colors.white,
-    fontFamily: theme.typography.fontFamily.medium,
+    fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.fontSize.md,
   },
 });
 
-export default LocationPicker; 
+export default LocationPicker;

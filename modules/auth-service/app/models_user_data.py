@@ -15,9 +15,9 @@ from app.core.database import Base
 
 class UserFavorite(Base):
     """User favorite locations model."""
-    
+
     __tablename__ = "user_favorites"
-    
+
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     target_type = Column(String(50), nullable=False)  # school, green_zone, recycling_center
@@ -26,16 +26,16 @@ class UserFavorite(Base):
     is_public = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
+
     def __repr__(self):
         return f"<UserFavorite {self.target_type}:{self.target_id}>"
 
 
 class UserContribution(Base):
     """User contribution model (AQI reports, green spots, issues)."""
-    
+
     __tablename__ = "user_contributions"
-    
+
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     type = Column(String(50), nullable=False)  # aqi_report, green_spot, issue, feedback
@@ -52,16 +52,16 @@ class UserContribution(Base):
     reviewed_at = Column(DateTime)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
+
     def __repr__(self):
         return f"<UserContribution {self.type}: {self.title}>"
 
 
 class UserActivity(Base):
     """User activity log model."""
-    
+
     __tablename__ = "user_activities"
-    
+
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     action = Column(String(100), nullable=False)  # login, view, create, update, delete, share
@@ -73,16 +73,16 @@ class UserActivity(Base):
     user_agent = Column(Text)
     is_public = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
-    
+
     def __repr__(self):
         return f"<UserActivity {self.action} by {self.user_id}>"
 
 
 class UserSettings(Base):
     """User settings model."""
-    
+
     __tablename__ = "user_settings"
-    
+
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
     notification_enabled = Column(Boolean, default=True)
@@ -97,6 +97,6 @@ class UserSettings(Base):
     data = Column(JSONB)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
+
     def __repr__(self):
         return f"<UserSettings for {self.user_id}>"

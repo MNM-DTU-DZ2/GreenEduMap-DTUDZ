@@ -17,10 +17,8 @@
  */
 
 import axios from "axios";
-import { Platform } from 'react-native';
 import { getToken, removeToken, saveToken } from "./TokenManager";
 import { navigate, resetTo } from "../navigation/NavigationService";
-import Geolocation from 'react-native-geolocation-service';
 import i18n from '../i18n';
 import { ErrorModalManager } from './ErrorModalManager.tsx';
 import env from '../config/env.ts';
@@ -59,62 +57,9 @@ export interface UserProfile {
   profile_image: string;
 }
 
-// Location interface
-interface LocationData {
-  lat: number;
-  long: number;
-}
-
-let cachedLocation: LocationData | null = null;
-let locationCacheTime = 0;
-const LOCATION_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-
 let isShowingAuthAlert = false;
 
-const getCurrentLocation = (): Promise<LocationData | null> => {
-  return new Promise((resolve) => {
-    const now = Date.now();
-    if (cachedLocation && (now - locationCacheTime) < LOCATION_CACHE_DURATION) {
-      resolve(cachedLocation);
-      return;
-    }
-
-    Geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        const location = {
-          lat: latitude,
-          long: longitude,
-        };
-        cachedLocation = location;
-        locationCacheTime = now;
-
-        resolve(location);
-      },
-      (error) => {
-        const defaultLocation = {
-          lat: 16.068882,
-          long: 108.245350,
-        };
-
-        cachedLocation = defaultLocation;
-        locationCacheTime = now;
-
-        resolve(defaultLocation);
-      },
-      {
-        enableHighAccuracy: false,
-        timeout: 1000,
-        maximumAge: 300000,
-        showLocationDialog: false,
-        forceRequestLocation: false,
-      }
-    );
-  });
-};
-
-
-const baseUrl = env.API_URL + '/api/v1';
+const baseUrl = env.API_URL + '/api';
 
 const api = axios.create({
   baseURL: baseUrl,
@@ -131,20 +76,12 @@ const api = axios.create({
 
 api.interceptors.request.use(async (config) => {
   const token = await getToken();
+  console.log('language', i18n.language);
   config.headers['x-Language'] = i18n.language || 'vi';
 
-  if (token) {
-    console.log('token', token);
+  if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-
-  getCurrentLocation().then((location) => {
-    if (location) {
-      config.headers['x-location'] = JSON.stringify(location);
-    }
-  }).catch((error) => {
-  });
-
   return config;
 });
 
@@ -152,6 +89,7 @@ const MAX_RETRY_ATTEMPTS = 2;
 
 const shouldRetry = (error: any, retryCount: number) => {
   if (retryCount >= MAX_RETRY_ATTEMPTS) return false;
+  if (error.config?.method !== 'get') return false;
   if (error.response?.status === 422) return false;
   if (error.response?.status === 403) return false;
   return (
@@ -169,14 +107,17 @@ api.interceptors.response.use(
   },
   async (error: any) => {
     const config = error.config;
-
+    if (!config || axios.isCancel(error) || config.url?.startsWith('/v1/auth/') || config.url?.startsWith('/v1/user-data/incidents')) {
+      return Promise.reject(error);
+    }
+    
     config.retryCount = config.retryCount || 0;
-
+    
     if (shouldRetry(error, config.retryCount)) {
       config.retryCount += 1;
       const delayMs = Math.min(1000 * (2 ** config.retryCount), 10000);
       await new Promise<void>(resolve => setTimeout(resolve, delayMs));
-
+      
       return api(config);
     }
 

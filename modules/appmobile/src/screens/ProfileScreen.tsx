@@ -17,7 +17,7 @@
  */
 
 import * as React from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -29,13 +29,12 @@ import {
   Alert,
   RefreshControl,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenInsets from '../component/ScreenInsets';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import { theme } from '../theme/colors';
 import { StackScreen } from '../navigation/types';
-import { removeUser, removeToken, getUser } from '../utils/TokenManager';
-import api from '../utils/Api';
+import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../hooks/useTranslation';
 import LoadingOverlay from '../component/LoadingOverlay';
 
@@ -91,32 +90,16 @@ const ProfileScreen: StackScreen<'Profile'> = () => {
   const { t } = useTranslation();
   const navigation = useNavigation();
   const menuItems = getMenuItems(t);
-  const [loading, setLoading] = useState(true);
+  const { user, loading, signOut, getCurrentUser } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
-  const [user, setUser] = useState<any>(null);
+  const roleLabels = { admin: 'Quản trị viên', school: 'Đại diện trường', citizen: 'Người dân' };
+  const role = user?.role;
+  const roleLabel = role && (roleLabels[role as keyof typeof roleLabels] ?? role);
 
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const userData = await getUser();
-        setUser(userData);
-      } catch (error) {
-        console.error('Error loading user:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    loadUser();
-  }, []);
-
-  const signOut = async () => {
+  const logout = async () => {
     try {
-
-      await removeToken();
-      await removeUser();
-      (navigation as any).replace('Login');
-      await api.get('/vip/action/logout');
+      await signOut();
+      navigation.getParent()?.reset({index: 0, routes: [{name: 'Login'}]});
     } catch (error) {
       console.error('Sign out error:', error);
     }
@@ -133,7 +116,7 @@ const ProfileScreen: StackScreen<'Profile'> = () => {
           text: t('profile.signOut'),
           style: 'destructive',
           onPress: () => {
-            signOut();
+            void logout();
           },
         },
       ]
@@ -167,17 +150,17 @@ const ProfileScreen: StackScreen<'Profile'> = () => {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <ScreenInsets style={styles.container} bottom={false}>
         <LoadingOverlay
           visible={loading}
           message={t('profile.loadingProfile')}
         />
-      </SafeAreaView>
+      </ScreenInsets>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <ScreenInsets style={styles.container} bottom={false}>
       <View style={styles.backgroundContainer}>
       </View>
 
@@ -188,7 +171,14 @@ const ProfileScreen: StackScreen<'Profile'> = () => {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {}}
+            onRefresh={async () => {
+              setRefreshing(true);
+              try {
+                await getCurrentUser();
+              } catch {
+                Alert.alert('Chưa tải được hồ sơ', 'Vui lòng thử lại.');
+              } finally { setRefreshing(false); }
+            }}
             colors={[theme.colors.primary]}
             tintColor={theme.colors.primary}
           />
@@ -203,6 +193,7 @@ const ProfileScreen: StackScreen<'Profile'> = () => {
             />
             <TouchableOpacity 
               style={styles.editButton}
+              accessibilityLabel="Chỉnh sửa hồ sơ"
               activeOpacity={0.7}
               onPress={() => (navigation as any).navigate('EditProfile')}
             >
@@ -211,11 +202,9 @@ const ProfileScreen: StackScreen<'Profile'> = () => {
           </View>
 
           <View style={styles.userInfo}>
-            <Text style={styles.name}>{user?.full_name || 'Loading...'}</Text>
-            <Text style={styles.email}>{user?.email || 'Loading...'}</Text>
-            {user?.note && (
-              <Text style={styles.note}>{user.note}</Text>
-            )}
+            <Text accessibilityRole="header" style={styles.name}>{user?.full_name || user?.username || 'Hồ sơ'}</Text>
+            <Text style={styles.email}>{user?.email || 'Phiên đăng nhập đã kết thúc'}</Text>
+            {roleLabel && <Text style={styles.note}>{roleLabel}</Text>}
           </View>
         </View>
 
@@ -238,7 +227,7 @@ const ProfileScreen: StackScreen<'Profile'> = () => {
         </TouchableOpacity>
       </ScrollView>
 
-    </SafeAreaView>
+    </ScreenInsets>
   );
 };
 

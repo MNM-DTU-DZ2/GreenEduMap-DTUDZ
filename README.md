@@ -120,19 +120,27 @@ GreenEduMap tuân thủ chuẩn **NGSI-LD** (ETSI GS CIM 009) nhằm chia sẻ d
 ### API endpoints chính
 
 ```text
-# Liệt kê entity Linked Data
-GET    /api/ngsi-ld/v1/entities
-GET    /api/ngsi-ld/v1/entities?type=AirQuality
-GET    /api/ngsi-ld/v1/entities?type=School
+# API tích hợp với các dịch vụ bên ngoài (External APIs)
 
-# Chi tiết & truy vấn thời gian
-GET    /api/ngsi-ld/v1/entities/{id}
-GET    /api/ngsi-ld/v1/temporal/entities/{id}
+# 1. Open-Meteo Weather Forecast – Dự báo thời tiết
+GET https://api.open-meteo.com/v1/forecast
 
-# Ghi/đăng ký
-POST   /api/ngsi-ld/v1/entities              (Content-Type: application/ld+json)
-PATCH  /api/ngsi-ld/v1/entities/{id}/attrs
-POST   /api/ngsi-ld/v1/subscriptions         (webhook khi AQI hoặc điểm xanh thay đổi)
+# 2. Open-Meteo Air Quality – Chất lượng không khí (Copernicus CAMS)
+GET https://air-quality-api.open-meteo.com/v1/air-quality
+
+# 3. Open-Meteo Historical Forecast – Dữ liệu thời tiết lịch sử
+GET https://historical-forecast-api.open-meteo.com/v1/forecast
+
+# 4. OpenFreeMap – Bản đồ nền
+GET https://tiles.openfreemap.org/styles/liberty
+
+# 5. OpenWeather – Thời tiết và chất lượng không khí
+GET https://api.openweathermap.org/data/2.5/weather
+GET https://api.openweathermap.org/data/2.5/air_pollution
+GET https://api.openweathermap.org/data/2.5/forecast
+
+# 6. Nominatim – OpenStreetMap (Reverse Geocoding)
+GET https://nominatim.openstreetmap.org/reverse
 ```
 
 ### Smart Data Models tiêu biểu
@@ -536,6 +544,7 @@ Dự án này tuân theo bộ quy tắc ứng xử cho cộng đồng. Xem file 
 | 👨‍🏫 Vai Trò | 📧 Thông Tin | 📧 Email|
 | ----------- | ------------ | ------------ |
 | **Giảng Viên Hướng Dẫn** | **Th.S Trần Kim Sanh** | **trankimsanh@dtu.edu.vn** |
+| **Giảng Viên Hướng Dẫn** | **TS. Nguyễn Quốc Long** | **quoclongdng@gmail.com** |
 
 ### 📞 Liên hệ Team DTU-DZ2
 
@@ -574,4 +583,3 @@ Dự án này được phân phối dưới [GNU General Public License v3.0](LI
 ---
 
 © 2026 **GreenEduMap** - Dữ liệu mở dẫn lối đô thị xanh 🌱
-

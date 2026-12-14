@@ -47,5 +47,6 @@ INSERT INTO users (id, email, username, password_hash, full_name, phone, role, i
 (gen_random_uuid(), 'citizen3@gmail.com', 'le_van_c', '$2b$12$KlOmlMwukVKgfDq9CCoJhO6wilC7eDd/KC4AFmf3hyCkktpwMZ0O6', 'Lê Văn C', '0909876545', 'citizen', true, false, false, NOW(), NOW()),
 (gen_random_uuid(), 'citizen4@gmail.com', 'pham_thi_d', '$2b$12$KlOmlMwukVKgfDq9CCoJhO6wilC7eDd/KC4AFmf3hyCkktpwMZ0O6', 'Phạm Thị D', '0909876546', 'citizen', true, true, true, NOW(), NOW());
 
+
 -- Success message
 SELECT 'Auth seeder completed: ' || COUNT(*) || ' users created' as message FROM users;
