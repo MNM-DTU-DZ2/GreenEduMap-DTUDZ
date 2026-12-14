@@ -105,6 +105,7 @@ export type RootStackParamList = {
   CommunityActions: undefined;
   IncidentReports: undefined;
   IncidentLocation: {latitude: number; longitude: number};
+  GreenBotChat: undefined;
   
   // ============================================================================
   // PROFILE & SETTINGS

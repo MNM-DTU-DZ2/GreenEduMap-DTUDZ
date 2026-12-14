@@ -51,6 +51,7 @@ import MapScreen, {CityActionsScreen, IncidentLocationScreen} from '../screens/C
 import LearnScreen from '../screens/LearnScreen';
 import ActionsScreen from '../screens/ActionsScreen';
 import IncidentReportsScreen from '../screens/IncidentReportsScreen';
+import GreenBotChatScreen from '../screens/GreenBotChatScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
 // ============================================================================
@@ -132,6 +133,16 @@ const MainTabs = () => {
           ),
         }}
       />
+      <Tab.Screen
+        name="GreenBotChat"
+        component={GreenBotChatScreen}
+        options={{
+          title: 'ChatBox',
+          tabBarIcon: ({ color, size }) => (
+            <Icon name="account" size={size} color={color} />
+          ),
+        }}
+      />
 
       {/* Profile Tab - User Profile & Settings */}
       <Tab.Screen
@@ -144,6 +155,8 @@ const MainTabs = () => {
           ),
         }}
       />
+      
+      
     </Tab.Navigator>
   );
 };
@@ -184,6 +197,7 @@ const MainNavigator = () => {
         <Stack.Screen name="MainTabs" component={MainTabs} />
         <Stack.Screen name="CommunityActions" component={CityActionsScreen} />
         <Stack.Screen name="IncidentReports" component={IncidentReportsScreen} />
+        <Stack.Screen name="GreenBotChat" component={GreenBotChatScreen} />
         <Stack.Screen name="IncidentLocation" component={IncidentLocationScreen} />
       </Stack.Group>
 

@@ -270,6 +270,11 @@ if seed_sql "Resource Service" "$PROJECT_ROOT/modules/resource-service/migration
     success_count=$((success_count + 1))
 fi
 
+total_count=$((total_count + 1))
+if seed_sql "Auth Flood Risk" "$PROJECT_ROOT/modules/auth-service/migrations/seed_flood_risk.sql"; then
+    success_count=$((success_count + 1))
+fi
+
 echo ""
 echo -e "${GREEN}[OK] Seeding completed! ($success_count/$total_count successful)${NC}"
 

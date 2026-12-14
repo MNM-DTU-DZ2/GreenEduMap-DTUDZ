@@ -7,6 +7,7 @@ import { ChartNoAxesCombined, SlidersHorizontal, X } from "lucide-react";
 import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 import PublicHeader from "@/components/common/PublicHeader";
 import SmartCampusPanel from "@/components/map/SmartCampusPanel";
+import GpsButton, {type Fix} from "./GpsButton";
 import TrafficLayer from "./TrafficLayer";
 import { floodSource } from "@/lib/smart-campus";
 import { vietnamBasemapUrl, vietnamIslandsSource } from "@/lib/map-config";
@@ -46,6 +47,8 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const [incidentError, setIncidentError] = useState(false);
   const [showIncidents, setShowIncidents] = useState(true);
   const [incidentCategory, setIncidentCategory] = useState("");
+  const [gps,setGps]=useState<Fix|null>(null);
+  const lastMapCity = useRef<CityId | null>(null);
   const initialLocation = useRef(true);
   const [localCity, setCity] = useState<CityId>("danang");
   const [localMetric, setMetric] = useState<Metric>("precipitation");
@@ -300,12 +303,19 @@ export default function CityDataMap({ onLegacy, embedded }: {
       const latitude = Number(query.get("lat"));
       const longitude = Number(query.get("lng"));
       if (query.has("lat") && query.has("lng") && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+        lastMapCity.current=city;
         map.current?.jumpTo({ center: [longitude, latitude], zoom: 16 });
         return;
       }
     }
-    map.current?.flyTo({ center: cities[city].center, zoom: 11 });
-  }, [city, ready, isEmbedded]);
+    const changedCity=lastMapCity.current!==city;
+    lastMapCity.current=city;
+    if(!isEmbedded && gps){
+      map.current?.flyTo({center:[gps.longitude,gps.latitude],zoom:gps.accuracy>40?15:17});
+      return;
+    }
+    if(!isEmbedded && changedCity) map.current?.flyTo({ center: cities[city].center, zoom: 11 });
+  }, [city, ready, isEmbedded,gps]);
 
   useEffect(() => {
     const instance = map.current;
@@ -426,7 +436,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
     .sort((left, right) => left.properties.name.localeCompare(right.properties.name, "vi"));
   const selectedCampus = universities.find((item) => item.properties.url === university);
   const location = locations.find(({ id }) => id === selected);
-  const [lng, lat] = selectedCampus?.geometry.coordinates ?? location?.coordinates ?? cities[city].center;
+  const [lng, lat] = selectedCampus?.geometry.coordinates ?? location?.coordinates ?? (gps?[gps.longitude,gps.latitude]:cities[city].center);
   const selectedPoint = nearestCell(points, metric, lng, lat);
   const forecast = (selectedPoint?.hourly[metric] ?? []).filter(({ time }) => time >= Date.now() / 1000 - 3600);
   const current = selectedPoint && readingAt(selectedPoint, metric, Date.now() / 1000);
@@ -434,7 +444,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const historicalFlood = reports.find(report => report.id === historyFloodId && !activeFlood(report));
   const visibleFlood = historicalFlood ?? floodAlert;
   const alertRadius = visibleFlood ? floodRadius(visibleFlood) : 0;
-  const locationName = selectedCampus?.properties.name ?? location?.name ?? `Trung tâm ${cities[city].label}`;
+  const locationName = selectedCampus?.properties.name ?? location?.name ?? (gps?"Vị trí GPS":`Trung tâm ${cities[city].label}`);
   const chart = forecast.length ? <div className="h-36" aria-label={`Biểu đồ dự báo ${config.label}`}>
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={forecast} margin={{ left: 0, right: 14, top: 8 }}>
@@ -466,6 +476,22 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const matchingUniversities = universities.filter(item => item.properties.url === university || searchText(item.properties.name).includes(search));
 
 
+  useEffect(() => {
+    const button = filtersButton.current;
+    const container = element.current;
+    if (!mobileEmbed || !button || !container) return;
+    // MapLibre adds its own 10px margin below the toolbar.
+    const alignControls = () => {
+      const bottom = button.getBoundingClientRect().bottom - container.getBoundingClientRect().top;
+      container.style.setProperty("--toolbar-bottom", `${Math.ceil(bottom)}px`);
+    };
+    const observer = new ResizeObserver(alignControls);
+    observer.observe(button);
+    observer.observe(container);
+    alignControls();
+    return () => observer.disconnect();
+  }, [mobileEmbed]);
+
   if (embedded) return <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />;
 
   return (
@@ -473,14 +499,14 @@ export default function CityDataMap({ onLegacy, embedded }: {
       {!mobileEmbed && <PublicHeader />}
       <div className={mobileEmbed ? "relative h-full w-full overflow-hidden" : "grid pt-20 sm:pt-24 lg:h-screen lg:grid-cols-[minmax(300px,360px)_1fr]"}>
         {mobileEmbed && <>
-          <details className="absolute left-2.5 top-2.5 z-20 w-fit max-w-[calc(100%-8.5rem)] rounded-xl border border-gray-200 bg-white/95 shadow-md open:w-72 dark:border-gray-700 dark:bg-gray-900/95">
+          <details className="absolute left-2.5 top-14 z-20 w-fit max-w-[calc(100%-8.5rem)] rounded-xl border border-gray-200 bg-white/95 shadow-md open:w-72 dark:border-gray-700 dark:bg-gray-900/95">
             <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 px-2.5 py-2 text-xs font-semibold [&::-webkit-details-marker]:hidden">
               <ChartNoAxesCombined size={16} aria-hidden="true" /><span className="truncate">Biểu đồ · {mapMetricLabel}{current && ` · ${display(current.value, displayUnit)}`}</span>
             </summary>
             <div className="border-t border-gray-200 px-2.5 pb-2 pt-1 dark:border-gray-700">{chartBody}</div>
           </details>
           <button ref={filtersButton} type="button" aria-expanded={filtersOpen} aria-controls="city-map-filters"
-            className="absolute right-2.5 top-2.5 z-20 flex min-h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold shadow-md dark:border-gray-700 dark:bg-gray-900"
+            className="absolute right-2.5 top-14 z-20 flex min-h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold shadow-md dark:border-gray-700 dark:bg-gray-900"
             onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={16} aria-hidden="true" /> Bộ lọc</button>
           {filtersOpen && <button type="button" tabIndex={-1} aria-label="Đóng bộ lọc" onClick={closeFilters} className="absolute inset-0 z-30 bg-black/35" />}
         </>}
@@ -493,7 +519,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
             <h1 className="text-xl font-bold">Bản đồ môi trường đô thị</h1>
 
             <label className="mt-3 block text-sm font-medium" htmlFor="city-map-city">Thành phố</label>
-            <select id="city-map-city" value={city} onChange={(event) => { setCity(event.target.value as CityId); setSeaView(false); }} className="mt-1 w-full rounded border border-gray-300 bg-transparent p-2 dark:bg-gray-900">
+            <select id="city-map-city" value={city} onChange={(event) => { setGps(null);setCity(event.target.value as CityId); setSeaView(false); }} className="mt-1 w-full rounded border border-gray-300 bg-transparent p-2 dark:bg-gray-900">
               {Object.entries(cities).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
             </select>
             <button type="button" disabled={!ready} onClick={() => {
@@ -609,8 +635,18 @@ export default function CityDataMap({ onLegacy, embedded }: {
           {city === "danang" && <SmartCampusPanel />}
           {!mobileEmbed && <button className="text-sm underline" type="button" onClick={onLegacy}>Mở bản đồ dữ liệu nội bộ</button>}
         </aside>
-        <div className={mobileEmbed ? "relative h-full w-full [&_.maplibregl-ctrl-top-right]:top-12!" : "relative order-first h-[50vh] min-w-0 lg:order-none lg:h-full"}>
+        <div className={mobileEmbed ? "relative h-full w-full [&_.maplibregl-ctrl-top-right]:top-[var(--toolbar-bottom,6rem)]!" : "relative order-first h-[50vh] min-w-0 lg:order-none lg:h-full"}>
           <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />
+          {ready && map.current && <GpsButton map={map.current} fix={gps} onFix={point=>{
+            setGps(point);
+            if(!point)return;
+            setSelected("");setUniversity("");setSeaView(false);popup.current?.remove();
+            const near=(Object.keys(cities) as CityId[]).find(key=>{
+              const [lon,lat]=cities[key].center;
+              return Math.hypot((point.longitude-lon)*Math.cos(lat*Math.PI/180),point.latitude-lat)<0.45;
+            });
+            if(near)setCity(near);
+          }}/>}
           {ready && <TrafficLayer map={map.current} city={city} open={traffic} onBadge={setTrafficBadge} onClose={()=>setTraffic(false)}
             reports={reports.filter(item=>item.category==="traffic")} hiddenReports={!showIncidents || Boolean(incidentCategory && incidentCategory!=="traffic")}
             enableReports={()=>{setShowIncidents(true);setIncidentCategory("");}} failed={incidentError}/>}

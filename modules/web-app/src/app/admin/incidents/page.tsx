@@ -6,7 +6,7 @@ import {floodLevel} from "@/lib/flood-roads";
 
 const statuses = {pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối", archived: "Đã gỡ"};
 type Status = keyof typeof statuses;
-type Incident = PublicIncident & {description: string; accuracy: number; reason?: string; flood_confirmation_note?: string};
+type Incident = PublicIncident & {description: string; accuracy: number | null; reason?: string; flood_confirmation_note?: string};
 
 function RainEvidence({id}: {id: string}) {
   const [data, setData] = useState<{points: {time: number; value: number}[]; submitted: number}>();
@@ -83,7 +83,7 @@ export default function AdminIncidents() {
         method: "PATCH",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({status: decision, reason: reason.trim(), severity: severity || null, publish_photo: publishPhoto,
-          flood_road: (decision === "approved" || decision === "reconfirmed") && selected.category === "flood" && selected.accuracy <= 60 ? floodRoad.trim() || null : null}),
+          flood_road: (decision === "approved" || decision === "reconfirmed") && selected.category === "flood" && selected.accuracy != null && selected.accuracy <= 60 ? floodRoad.trim() || null : null}),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Chưa lưu được quyết định.");
@@ -125,7 +125,7 @@ export default function AdminIncidents() {
           <h2 className="font-semibold">{item.title}</h2>
           <p className="text-sm">{incidentCategories[item.category]} · {item.severity ? incidentSeverities[item.severity].label : "Chưa xếp mức"} · {new Date(item.created_at).toLocaleString("vi-VN")}</p>
           <p className="my-2 whitespace-pre-wrap break-words">{item.description}</p>
-          <p className="text-sm">Vĩ độ {item.latitude.toFixed(6)} · Kinh độ {item.longitude.toFixed(6)} · GPS ±{Math.round(item.accuracy)} m</p>
+          <p className="text-sm">Vĩ độ {item.latitude.toFixed(6)} · Kinh độ {item.longitude.toFixed(6)} · {item.accuracy == null ? "Ghim thủ công · cần xác minh" : "GPS ±"+Math.ceil(item.accuracy)+" m"}</p>
           <a className="text-sm underline" href={`/map?lat=${item.latitude}&lng=${item.longitude}`} target="_blank" rel="noreferrer">Kiểm tra vị trí trên bản đồ</a>
           {item.reason && <p className="text-sm">Ghi chú duyệt · {item.reason}</p>}
           {item.flood_road && <p className="text-sm">Đường đã đối chiếu · {item.flood_road}</p>}
@@ -146,7 +146,7 @@ export default function AdminIncidents() {
         {(selected.category === "rain" || selected.category === "flood") && <RainEvidence key={selected.id} id={selected.id} />}
         {selected.has_photo && <img src={`/api/incidents/moderation/${selected.id}/photo`} alt="Ảnh hiện trường do người dùng gửi" className="max-h-60 rounded object-contain" />}
         {(status === "pending" || canReconfirm) && <>
-          {selected.category === "flood" && (selected.accuracy <= 60 ? <label className="block text-sm">Tên đường đã xác minh (tùy chọn)
+          {selected.category === "flood" && (selected.accuracy != null && selected.accuracy <= 60 ? <label className="block text-sm">Tên đường đã xác minh (tùy chọn)
             <input value={floodRoad} maxLength={120} onChange={event => setFloodRoad(event.target.value)} className="mt-1 w-full rounded border p-2 dark:bg-gray-900" />
             <span className="mt-1 block text-xs">Tên đường bổ sung ngữ cảnh. Bán kính cảnh báo lấy theo mức độ bên dưới.</span>
           </label> : null)}
@@ -156,7 +156,7 @@ export default function AdminIncidents() {
               {Object.entries(incidentSeverities).map(([key, level]) => <option key={key} value={key}>{level.label}</option>)}
             </select>
           </label>
-          {selected.category === "flood" && <p className="text-sm">{selected.accuracy <= previewRadius
+          {selected.category === "flood" && <p className="text-sm">{selected.accuracy == null ? "Ghim thủ công chỉ hiển thị điểm sau khi duyệt, không suy ra đường ngập." : selected.accuracy <= previewRadius
             ? `Bán kính cảnh báo ${previewRadius} m. Các đoạn đường trong vòng sẽ đổi màu.`
             : `Sai số GPS vượt bán kính ${previewRadius} m. Bản đồ chỉ hiện điểm báo cáo.`}</p>}
           {status === "pending" && selected.has_photo && <label className="flex items-center gap-2 text-sm">

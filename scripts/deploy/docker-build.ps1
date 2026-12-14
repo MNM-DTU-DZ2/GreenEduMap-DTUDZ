@@ -192,7 +192,8 @@ function Execute-SqlFile {
 
 $seedScripts = @(
     @{Path="$ProjectRoot\modules\education-service\migrations\seed_data.sql"; Name="Education Service"},
-    @{Path="$ProjectRoot\modules\resource-service\migrations\seed_data.sql"; Name="Resource Service"}
+    @{Path="$ProjectRoot\modules\resource-service\migrations\seed_data.sql"; Name="Resource Service"},
+    @{Path="$ProjectRoot\modules\auth-service\migrations\seed_flood_risk.sql"; Name="Auth Flood Risk"}
 )
 
 $successCount = 0

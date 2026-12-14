@@ -38,7 +38,8 @@ class IncidentInput(BaseModel):
     description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=1200)]
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
-    accuracy: float = Field(gt=0, le=1000, allow_inf_nan=False)
+    accuracy: float | None = Field(None, gt=0, le=1000, allow_inf_nan=False)
+    location_source: Literal["gps", "manual"] = "gps"
     severity: SEVERITIES | None = None
     photo: str | None = Field(None, max_length=900_000)
 
@@ -86,7 +87,7 @@ def public_incident(row):
 
 def private_incident(row):
     return dict(public_incident(row), description=row.description, has_photo=bool(row.data.get("has_photo")),
-                status=row.status, accuracy=row.data["accuracy"],
+                status=row.status, accuracy=row.data["accuracy"], location_source=row.data.get("location_source", "gps"),
                 reason=row.data.get("reason"), reviewed_at=timestamp(row.reviewed_at),
                 flood_confirmation_note=row.data.get("flood_confirmation_note"))
 
@@ -94,13 +95,18 @@ def private_incident(row):
 @router.post("", status_code=201)
 async def submit_report(report: IncidentInput, user: Annotated[User, Depends(get_current_active_user)],
                         db: AsyncSession = Depends(get_db)):
+    manual = report.location_source == "manual"
+    if manual != (report.accuracy is None) or (report.latitude == 0 and report.longitude == 0):
+        raise HTTPException(422, "Tọa độ hoặc nguồn vị trí không hợp lệ.")
+    if not manual and report.accuracy > 30:
+        raise HTTPException(422, "Sai số GPS vượt 30 m. Hãy đo lại hoặc chọn điểm trên bản đồ.")
     photo = prepare_photo(report.photo)
     statement = insert(UserContribution).values(
         id=report.id, user_id=user.id, type=INCIDENT_TYPE, status="pending", is_public=False,
         title=report.title, description=report.description, latitude=report.latitude,
         longitude=report.longitude,
         location=f"SRID=4326;POINT({report.longitude} {report.latitude})",
-        data={"category": report.category, "accuracy": report.accuracy,
+        data={"category": report.category, "accuracy": report.accuracy, "location_source": report.location_source,
               "severity": report.severity, "photo": photo, "has_photo": bool(photo)},
     ).on_conflict_do_nothing(index_elements=[UserContribution.id])
     await db.execute(statement)
@@ -108,6 +114,8 @@ async def submit_report(report: IncidentInput, user: Annotated[User, Depends(get
     row = result.scalar_one_or_none()
     if row is None:
         raise HTTPException(409, "Mã báo cáo đã được sử dụng.")
+    if abs(float(row.latitude)-report.latitude)>0.000001 or abs(float(row.longitude)-report.longitude)>0.000001:
+        raise HTTPException(409, "Mã báo cáo đã gắn với vị trí khác. Kiểm tra lịch sử trước khi gửi lại.")
     response = private_incident(row)
     await db.commit()
     return response
@@ -200,8 +208,8 @@ async def moderate_report(report_id: UUID, decision: Decision,
     if decision.status == "reconfirmed":
         if row.status != "approved" or not row.is_public or row.data["category"] != "flood":
             raise HTTPException(409, "Chỉ xác nhận lại báo cáo ngập đã công khai.")
-        if decision.flood_road and row.data["accuracy"] > 60:
-            raise HTTPException(422, "Sai số GPS vượt 60 m. Chưa đủ để xác nhận tên đường.")
+        if decision.flood_road and (row.data.get("accuracy") is None or row.data["accuracy"] > 60):
+            raise HTTPException(422, "Thiếu GPS hoặc sai số vượt 60 m. Chưa đủ để xác nhận tên đường.")
         row.reviewed_by = admin.id
         row.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
         row.data = {**row.data, "flood_confirmation_note": decision.reason,
@@ -217,8 +225,8 @@ async def moderate_report(report_id: UUID, decision: Decision,
     if decision.flood_road:
         if decision.status != "approved" or row.data["category"] != "flood":
             raise HTTPException(422, "Chỉ xác nhận tên đường khi duyệt báo cáo ngập.")
-        if row.data["accuracy"] > 60:
-            raise HTTPException(422, "Sai số GPS vượt 60 m. Có thể duyệt cảnh báo điểm nhưng chưa đủ để đánh dấu đường.")
+        if (row.data.get("accuracy") is None or row.data["accuracy"] > 60):
+            raise HTTPException(422, "Thiếu GPS hoặc sai số vượt 60 m. Có thể duyệt cảnh báo điểm nhưng chưa đủ để đánh dấu đường.")
     row.status = decision.status
     row.is_public = decision.status == "approved"
     row.reviewed_by = admin.id

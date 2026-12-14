@@ -62,8 +62,152 @@ async function flow(tile:string,key:string) {
 export async function GET(request: Request) {
   const city = new URL(request.url).searchParams.get("city");
   const headers = {"Cache-Control":"no-store"};
-  if (!isCity(city)) return Response.json({}, {status:400,headers});
+  const routeToLat = new URL(request.url).searchParams.get("to_lat");
+  const routeToLon = new URL(request.url).searchParams.get("to_lon");
+  const routeFrom = new URL(request.url).searchParams.get("from");
   const key = process.env.TOMTOM_API_KEY?.trim();
+
+  if (routeFrom && routeToLat && routeToLon) {
+    try {
+      if (!key) {
+        const geocodeUrl = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
+          q:`${routeFrom}, Vietnam`,
+          format:"json",
+          limit:"1",
+          countrycodes:"vn",
+        });
+        const geocodeResponse = await fetch(geocodeUrl, {
+          cache:"no-store",
+          headers:{ "User-Agent":"GreenEduMap/1.0" },
+          signal:AbortSignal.timeout(10000),
+        });
+        if (!geocodeResponse.ok) throw new Error(String(geocodeResponse.status));
+        const geocodeData = await geocodeResponse.json() as Array<{lat:string;lon:string;display_name?:string}>;
+        const origin = geocodeData[0];
+        if (!origin) {
+          return Response.json({
+            configured:true,
+            found:false,
+            message:"Không tìm thấy điểm xuất phát.",
+          }, {headers});
+        }
+        const routeUrl = "https://router.project-osrm.org/route/v1/driving/" +
+          `${origin.lon},${origin.lat}:${routeToLon},${routeToLat}` +
+          "?alternatives=false&steps=true&overview=false";
+        const routeResponse = await fetch(routeUrl, {
+          cache:"no-store",
+          signal:AbortSignal.timeout(10000),
+        });
+        if (!routeResponse.ok) throw new Error(String(routeResponse.status));
+        const routeData = await routeResponse.json() as {
+          code?:string;
+          routes?: Array<{
+            distance?:number;
+            duration?:number;
+            legs?: Array<{steps?:Array<{name?:string;maneuver?:{type?:string;modifier?:string}}>}>;
+          }>;
+        };
+        const route = routeData.routes?.[0];
+        if (!route) throw new Error("No route");
+        const instructions: string[] = [];
+        for (const leg of route.legs || []) {
+          for (const step of leg.steps || []) {
+            if (!step.name && !step.maneuver?.type) continue;
+            const action = step.maneuver?.modifier
+              ? `${step.maneuver.type} ${step.maneuver.modifier}`
+              : step.maneuver?.type;
+            instructions.push(`${action || "Tiếp tục"}${step.name ? ` trên ${step.name}` : ""}`);
+          }
+        }
+        return Response.json({
+          configured:true,
+          found:true,
+          origin:{
+            address:origin.display_name,
+            lat:Number(origin.lat),
+            lon:Number(origin.lon),
+          },
+          destination:{lat:Number(routeToLat),lon:Number(routeToLon)},
+          summary:{
+            lengthInMeters:route.distance,
+            travelTimeInSeconds:route.duration,
+          },
+          instructions,
+        }, {headers});
+      }
+      const searchUrl = "https://api.tomtom.com/search/2/geocode/" +
+        encodeURIComponent(routeFrom) + ".json?" + new URLSearchParams({
+          key,
+          limit: "1",
+          countrySet: "VN",
+        });
+      const searchResponse = await fetch(searchUrl, {
+        cache:"no-store",
+        signal:AbortSignal.timeout(10000),
+      });
+      if (!searchResponse.ok) throw new Error(String(searchResponse.status));
+      const searchData = await searchResponse.json() as {
+        results?: Array<{position?: {lat:number; lon:number}; address?: {freeformAddress?:string}}>
+      };
+      const origin = searchData.results?.[0];
+      if (!origin?.position) {
+        return Response.json({
+          configured:true,
+          found:false,
+          message:"Không tìm thấy điểm xuất phát.",
+        }, {headers});
+      }
+      const fromPosition = origin.position;
+      const routeUrl = "https://api.tomtom.com/routing/1/calculateRoute/" +
+        `${fromPosition.lat},${fromPosition.lon}:${routeToLat},${routeToLon}/json?` +
+        new URLSearchParams({
+          key,
+          instructionsType:"text",
+          language:"vi-VN",
+          travelMode:"car",
+          routeType:"fastest",
+          departAt:"now",
+        });
+      const routeResponse = await fetch(routeUrl, {
+        cache:"no-store",
+        signal:AbortSignal.timeout(10000),
+      });
+      if (!routeResponse.ok) throw new Error(String(routeResponse.status));
+      const routeData = await routeResponse.json() as {
+        routes?: Array<{
+          summary?: {lengthInMeters?:number; travelTimeInSeconds?:number; trafficDelayInSeconds?:number};
+          guidance?: {instructions?: Array<{message?:string; routeOffsetInMeters?:number}>};
+        }>
+      };
+      const route = routeData.routes?.[0];
+      if (!route) throw new Error("No route");
+      return Response.json({
+        configured:true,
+        found:true,
+        origin:{
+          address: origin.address?.freeformAddress,
+          lat:fromPosition.lat,
+          lon:fromPosition.lon,
+        },
+        destination:{lat:Number(routeToLat),lon:Number(routeToLon)},
+        summary:route.summary,
+        instructions:(route.guidance?.instructions || [])
+          .map(item => item.message)
+          .filter((item): item is string => Boolean(item)),
+      }, {headers});
+    } catch {
+      const mapsUrl = "https://www.google.com/maps/dir/?api=1" +
+        `&origin=${encodeURIComponent(routeFrom)}` +
+        `&destination=${encodeURIComponent(`${routeToLat},${routeToLon}`)}`;
+      return Response.json({
+        configured:true,
+        found:false,
+        message:"Không thể lấy tuyến đường lúc này.",
+        maps_url:mapsUrl,
+      }, {status:503,headers});
+    }
+  }
+  if (!isCity(city)) return Response.json({}, {status:400,headers});
   if (!key && new URL(request.url).searchParams.has("tile")) return new Response(null,{status:503});
   if (!key) return Response.json({configured:false}, {headers});
   const tile=new URL(request.url).searchParams.get("tile");

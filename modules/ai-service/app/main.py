@@ -23,6 +23,7 @@ Starts all RabbitMQ consumers for ML tasks
 """
 import asyncio
 import logging
+import uvicorn
 from app.core.config import settings
 from app.consumers.clustering_consumer import start_clustering_consumer
 from app.consumers.prediction_consumer import start_prediction_consumer
@@ -50,6 +51,16 @@ async def main():
         clustering_conn = await start_clustering_consumer()
         prediction_conn = await start_prediction_consumer()
         correlation_conn = await start_correlation_consumer()
+
+        server = uvicorn.Server(
+            uvicorn.Config(
+                "app.api.chat:app",
+                host="0.0.0.0",
+                port=8006,
+                log_level="info",
+            )
+        )
+        asyncio.create_task(server.serve())
         
         logger.info("✅ All AI consumers started successfully!")
         logger.info("🤖 AI Service is ready to process tasks")

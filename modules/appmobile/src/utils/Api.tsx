@@ -17,10 +17,8 @@
  */
 
 import axios from "axios";
-import { Platform } from 'react-native';
 import { getToken, removeToken, saveToken } from "./TokenManager";
 import { navigate, resetTo } from "../navigation/NavigationService";
-import Geolocation from 'react-native-geolocation-service';
 import i18n from '../i18n';
 import { ErrorModalManager } from './ErrorModalManager.tsx';
 import env from '../config/env.ts';
@@ -59,61 +57,7 @@ export interface UserProfile {
   profile_image: string;
 }
 
-// Location interface
-interface LocationData {
-  lat: number;
-  long: number;
-}
-
-let cachedLocation: LocationData | null = null;
-let locationCacheTime = 0;
-const LOCATION_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-
 let isShowingAuthAlert = false;
-
-const getCurrentLocation = (): Promise<LocationData | null> => {
-  return new Promise((resolve) => {
-    const now = Date.now();
-    if (cachedLocation && (now - locationCacheTime) < LOCATION_CACHE_DURATION) {
-      resolve(cachedLocation);
-      return;
-    }
-
-    Geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        const location = {
-          lat: latitude,
-          long: longitude,
-        };
-        cachedLocation = location;
-        locationCacheTime = now;
-        
-        resolve(location);
-      },
-      (error) => {
-        const defaultLocation = {
-          lat: 16.068882,
-          long: 108.245350,
-        };
-        
-        cachedLocation = defaultLocation;
-        locationCacheTime = now;
-        
-        resolve(defaultLocation);
-      },
-      {
-        enableHighAccuracy: false,
-        forceLocationManager: Platform.OS === 'android',
-        timeout: 1000,
-        maximumAge: 300000,
-        showLocationDialog: false,
-        forceRequestLocation: false,
-      }
-    );
-  });
-};
-
 
 const baseUrl = env.API_URL + '/api';
 
@@ -138,15 +82,6 @@ api.interceptors.request.use(async (config) => {
   if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
-  if (config.url?.startsWith('/v1/user-data/incidents')) return config;
-  
-  getCurrentLocation().then((location) => {
-    if (location) {
-      config.headers['x-location'] = JSON.stringify(location);
-    }
-  }).catch((error) => {
-  });
-
   return config;
 });
 
