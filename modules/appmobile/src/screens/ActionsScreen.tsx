@@ -68,6 +68,10 @@ const ActionsScreen: StackScreen<'Actions'> = ({navigation}) => {
         </View>
         <Icon name="chevron-right" size={22} color="#08744e" />
       </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('GreenBotChat')} style={styles.card}>
+        <Text style={styles.heading}>Chat với GreenBot</Text>
+        <Text style={styles.body}>Hỏi thời tiết, AQI và hành động xanh.</Text>
+      </Pressable>
       <Pressable accessibilityRole="button" onPress={() => navigation.navigate('CommunityActions')} style={styles.card}>
         <Text style={styles.heading}>Gợi ý theo khu vực</Text>
         <Text style={styles.body}>Xem gợi ý theo số liệu môi trường của thành phố.</Text>

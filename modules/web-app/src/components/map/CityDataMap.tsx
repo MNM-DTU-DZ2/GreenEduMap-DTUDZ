@@ -473,14 +473,14 @@ export default function CityDataMap({ onLegacy, embedded }: {
       {!mobileEmbed && <PublicHeader />}
       <div className={mobileEmbed ? "relative h-full w-full overflow-hidden" : "grid pt-20 sm:pt-24 lg:h-screen lg:grid-cols-[minmax(300px,360px)_1fr]"}>
         {mobileEmbed && <>
-          <details className="absolute left-2.5 top-2.5 z-20 w-fit max-w-[calc(100%-8.5rem)] rounded-xl border border-gray-200 bg-white/95 shadow-md open:w-72 dark:border-gray-700 dark:bg-gray-900/95">
+          <details className="absolute left-2.5 top-14 z-20 w-fit max-w-[calc(100%-8.5rem)] rounded-xl border border-gray-200 bg-white/95 shadow-md open:w-72 dark:border-gray-700 dark:bg-gray-900/95">
             <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 px-2.5 py-2 text-xs font-semibold [&::-webkit-details-marker]:hidden">
               <ChartNoAxesCombined size={16} aria-hidden="true" /><span className="truncate">Biểu đồ · {mapMetricLabel}{current && ` · ${display(current.value, displayUnit)}`}</span>
             </summary>
             <div className="border-t border-gray-200 px-2.5 pb-2 pt-1 dark:border-gray-700">{chartBody}</div>
           </details>
           <button ref={filtersButton} type="button" aria-expanded={filtersOpen} aria-controls="city-map-filters"
-            className="absolute right-2.5 top-2.5 z-20 flex min-h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold shadow-md dark:border-gray-700 dark:bg-gray-900"
+            className="absolute right-2.5 top-14 z-20 flex min-h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold shadow-md dark:border-gray-700 dark:bg-gray-900"
             onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={16} aria-hidden="true" /> Bộ lọc</button>
           {filtersOpen && <button type="button" tabIndex={-1} aria-label="Đóng bộ lọc" onClick={closeFilters} className="absolute inset-0 z-30 bg-black/35" />}
         </>}

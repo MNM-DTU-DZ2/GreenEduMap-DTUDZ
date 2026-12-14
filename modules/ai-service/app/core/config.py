@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     
     # RabbitMQ
     RABBITMQ_URL: str = "amqp://admin:admin123@localhost:5672/greenedumap"
+    ENVIRONMENT_SERVICE_URL: str = "http://environment-service:8007"
+    AUTH_SERVICE_URL: str = "http://auth-service:8001"
+    WEB_APP_URL: str = "http://web-app:3000"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-flash-latest"
     
     # ML Parameters
     CLUSTERING_N_CLUSTERS: int = 3  # Green, Yellow, Red zones

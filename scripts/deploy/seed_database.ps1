@@ -113,6 +113,7 @@ function Execute-SqlFile {
 $seedFiles = @(
     @{ Name = "Education Service"; Path = "modules\education-service\migrations\seed_data.sql" },
     @{ Name = "Resource Service"; Path = "modules\resource-service\migrations\seed_data.sql" },
+    @{ Name = "Auth Flood Risk"; Path = "modules\auth-service\migrations\seed_flood_risk.sql" },
     @{ Name = "Environment Service"; Path = "modules\environment-service\seed_data.sql" },
     @{ Name = "Environment Service (Historical)"; Path = "modules\environment-service\seed_data_historical.sql" }
 )

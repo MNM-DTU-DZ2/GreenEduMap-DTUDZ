@@ -31,6 +31,7 @@ infrastructure/docker/.env.production
 modules/web-app/.env.local
 scripts/api-keys.env
 
+
 # Database
 *.db
 *.sqlite

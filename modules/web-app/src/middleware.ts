@@ -28,6 +28,7 @@ export async function middleware(request: NextRequest) {
   // Public routes that don't need authentication
   const isPublicRoute = pathname === "/" || 
     pathname === "/map" || 
+    pathname === "/chat" ||
     pathname === "/actions" || 
     pathname === "/feedback" || 
     pathname === "/stats" ||

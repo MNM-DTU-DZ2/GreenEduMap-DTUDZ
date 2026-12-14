@@ -126,6 +126,7 @@ echo -e "${YELLOW}[Step 4/5] Seeding sample data...${NC}"
 seed_files=(
     "${PROJECT_DIR}/modules/education-service/migrations/seed_data.sql:Education Service"
     "${PROJECT_DIR}/modules/resource-service/migrations/seed_data.sql:Resource Service"
+    "${PROJECT_DIR}/modules/auth-service/migrations/seed_flood_risk.sql:Auth Flood Risk"
     "${PROJECT_DIR}/modules/environment-service/seed_data.sql:Environment Service"
     "${PROJECT_DIR}/modules/environment-service/seed_data_historical.sql:Environment Service (Historical)"
 )
