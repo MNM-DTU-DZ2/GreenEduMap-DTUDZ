@@ -576,6 +576,7 @@ export default function HomePage() {
                 gradient: "from-success-500 to-success-600",
                 bgGradient: "from-success-50 to-success-100 dark:from-success-500/10 dark:to-success-600/10",
                 delay: 0,
+                href: "/map",
               },
               {
                 icon: Brain,
@@ -584,6 +585,7 @@ export default function HomePage() {
                 gradient: "from-amber-500 to-amber-600",
                 bgGradient: "from-amber-50 to-amber-100 dark:from-amber-500/10 dark:to-amber-600/10",
                 delay: 0.1,
+                href: "/recommendations",
               },
               {
                 icon: GraduationCap,
@@ -592,6 +594,7 @@ export default function HomePage() {
                 gradient: "from-blue-light-500 to-blue-light-600",
                 bgGradient: "from-blue-light-50 to-blue-light-100 dark:from-blue-light-500/10 dark:to-blue-light-500/20",
                 delay: 0.2,
+                href: "/courses",
               },
               {
                 icon: MessageCircle,
@@ -600,6 +603,7 @@ export default function HomePage() {
                 gradient: "from-orange-500 to-orange-600",
                 bgGradient: "from-orange-50 to-orange-100 dark:from-orange-500/10 dark:to-orange-600/10",
                 delay: 0.3,
+                href: "/chat",
               },
               {
                 icon: BarChart3,
@@ -608,6 +612,7 @@ export default function HomePage() {
                 gradient: "from-purple-500 to-purple-600",
                 bgGradient: "from-purple-50 to-purple-100 dark:from-purple-500/10 dark:to-purple-600/10",
                 delay: 0.4,
+                href: "/stats",
               },
               {
                 icon: Heart,
@@ -616,18 +621,19 @@ export default function HomePage() {
                 gradient: "from-pink-500 to-pink-600",
                 bgGradient: "from-pink-50 to-pink-100 dark:from-pink-500/10 dark:to-pink-600/10",
                 delay: 0.5,
+                href: "/feedback",
               },
             ].map((feature, index) => (
-              <motion.div
-                key={index}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: feature.delay }}
-                whileHover={{ y: -15, rotateX: 5, rotateY: 5 }}
-                style={{ perspective: 1000 }}
-                className="relative p-8 overflow-hidden transition-all bg-gradient-to-br from-white to-gray-50 border border-gray-200 group rounded-2xl hover:shadow-2xl dark:from-gray-800/50 dark:to-gray-900/50 dark:border-gray-700 dark:hover:border-success-600/50 backdrop-blur-sm"
-              >
+              <Link key={index} href={feature.href} className="block h-full">
+                <motion.div
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.5, delay: feature.delay }}
+                  whileHover={{ y: -15, rotateX: 5, rotateY: 5 }}
+                  style={{ perspective: 1000 }}
+                  className="relative h-full p-8 overflow-hidden transition-all bg-gradient-to-br from-white to-gray-50 border border-gray-200 cursor-pointer group rounded-2xl hover:shadow-2xl dark:from-gray-800/50 dark:to-gray-900/50 dark:border-gray-700 dark:hover:border-success-600/50 backdrop-blur-sm"
+                >
                 {/* Animated Gradient Border */}
                 <div className="absolute inset-0 rounded-2xl p-[1px] bg-gradient-to-r from-transparent via-success-500 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
@@ -690,6 +696,7 @@ export default function HomePage() {
                   style={{ originX: 0 }}
                 />
               </motion.div>
+              </Link>
             ))}
           </div>
         </div>
@@ -1201,6 +1208,7 @@ export default function HomePage() {
                   { name: "Bản đồ", href: "/map" },
                   { name: "Hành động xanh", href: "/actions" },
                   { name: "Thống kê", href: "/stats" },
+                  { name: "🤖 Chat với GreenBot", href: "/chat" },
                 ].map((item, index) => (
                   <motion.li
                     key={item.name}

@@ -93,6 +93,9 @@ export default function FeedbackPage() {
               <Link href="/stats" className="text-sm text-gray-600 hover:text-success-600 dark:text-gray-400 dark:hover:text-success-400">
                 Thống kê
               </Link>
+               <Link href="/chat" className="text-sm text-gray-600 hover:text-success-600 dark:text-gray-400 dark:hover:text-success-400">
+                🤖 Chat với GreenBot
+              </Link>
             </nav>
           </div>
         </div>

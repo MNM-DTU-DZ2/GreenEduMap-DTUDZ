@@ -48,6 +48,7 @@ export default function PublicHeader() {
     { name: "Bản đồ", href: "/map" },
     { name: "Hành động xanh", href: "/actions" },
     { name: "Thống kê", href: "/stats" },
+    { name: "🤖 Chat với GreenBot", href: "/chat" },
   ];
 
   if (mobileEmbed) return null;
