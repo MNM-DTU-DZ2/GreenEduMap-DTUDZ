@@ -2,6 +2,7 @@ import json
 import re
 from datetime import datetime, timezone, timedelta
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -27,12 +28,95 @@ def format_observation_time(value):
         return str(value)
 
 
+WEATHER_DESCRIPTION_VI = {
+    "clear sky": "trời quang",
+    "few clouds": "ít mây",
+    "scattered clouds": "mây rải rác",
+    "broken clouds": "mây rải rác",
+    "overcast clouds": "trời nhiều mây",
+    "light rain": "mưa nhẹ",
+    "moderate rain": "mưa vừa",
+    "heavy intensity rain": "mưa to",
+    "very heavy rain": "mưa rất to",
+    "extreme rain": "mưa cực lớn",
+    "freezing rain": "mưa đá",
+    "light intensity shower rain": "mưa rào nhẹ",
+    "shower rain": "mưa rào",
+    "heavy intensity shower rain": "mưa rào to",
+    "ragged shower rain": "mưa rào rải rác",
+    "thunderstorm": "giông",
+    "thunderstorm with light rain": "giông kèm mưa nhẹ",
+    "thunderstorm with rain": "giông kèm mưa",
+    "thunderstorm with heavy rain": "giông kèm mưa to",
+    "light snow": "tuyết nhẹ",
+    "snow": "tuyết",
+    "heavy snow": "tuyết dày",
+    "sleet": "mưa tuyết",
+    "light shower sleet": "mưa tuyết nhẹ",
+    "shower sleet": "mưa tuyết rào",
+    "mist": "sương mù",
+    "smoke": "khói",
+    "haze": "bụi mù",
+    "dust": "bụi",
+    "fog": "sương mù",
+    "sand": "cát",
+    "ash": "tro",
+    "squall": "gió giật",
+    "tornado": "lốc xoáy",
+}
+
+
+def translate_weather_description(value):
+    if not value:
+        return value
+    text = str(value).strip()
+    normalized = re.sub(r"\s+", " ", text.lower())
+    return WEATHER_DESCRIPTION_VI.get(normalized, text)
+
+
+def translate_route_instruction(value):
+    if not value:
+        return value
+    text = str(value).strip()
+    replacements = (
+        ("Điểm đến", "Destination"),
+        ("Bắt đầu", "Start"),
+        ("Rẽ nhẹ sang trái", "Turn slightly left"),
+        ("Rẽ nhẹ sang phải", "Turn slightly right"),
+        ("Rẽ gấp sang trái", "Make a sharp left turn"),
+        ("Rẽ gấp sang phải", "Make a sharp right turn"),
+        ("Rẽ trái", "Turn left"),
+        ("Rẽ phải", "Turn right"),
+        ("đi thẳng", "go straight"),
+        ("Đi thẳng", "Go straight"),
+        ("quay đầu", "make a U-turn"),
+        ("Nhập làn", "Merge"),
+        ("Chọn nhánh", "Take the fork"),
+        ("Đi lên đường cao tốc", "Take the on-ramp"),
+        ("Đi ra khỏi đường cao tốc", "Take the off-ramp"),
+        ("Đi vào vòng xoay", "Enter the roundabout"),
+        ("Đi vào bùng binh", "Enter the rotary"),
+        ("Đến ngã rẽ và", "At the intersection,"),
+        ("Đến ngã rẽ", "At the intersection"),
+        ("Tiếp tục", "Continue"),
+        ("trên", "on"),
+        ("khoảng", "approximately"),
+    )
+    for vietnamese, english in replacements:
+        text = text.replace(vietnamese, english)
+    text = re.sub(r"\bkm\b", "km", text)
+    text = text.replace(" m", " m")
+    return text
+
+
 def normalize_context_times(value):
     if isinstance(value, dict):
         normalized = {}
         for key, item in value.items():
             if key in {"observation_time", "measurement_date", "observed_at", "created_at", "updated_at"}:
                 normalized[key] = format_observation_time(item) if item else item
+            elif key in {"description", "weather_description"}:
+                normalized[key] = translate_weather_description(item)
             else:
                 normalized[key] = normalize_context_times(item)
         return normalized
@@ -564,26 +648,177 @@ async def fetch_traffic(city_id: str) -> dict:
 
 async def fetch_route(origin: str, latitude: float, longitude: float) -> dict:
     async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(
-            f"{settings.WEB_APP_URL}/api/traffic",
-            params={
-                "from": origin,
-                "to_lat": str(latitude),
-                "to_lon": str(longitude),
-            },
-        )
         try:
+            response = await client.get(
+                f"{settings.WEB_APP_URL}/api/traffic",
+                params={
+                    "from": origin,
+                    "to_lat": str(latitude),
+                    "to_lon": str(longitude),
+                },
+            )
             data = response.json()
         except Exception:
             data = {}
-        data.setdefault("found", False)
-        data["origin_text"] = origin
-        data["destination_coordinates"] = {"lat": latitude, "lon": longitude}
-        data.setdefault(
-            "maps_url",
-            f"https://www.google.com/maps/dir/?api=1&origin={origin.replace(' ', '+')}&destination={latitude},{longitude}",
-        )
-        return data
+
+        if data.get("found"):
+            data["origin_text"] = origin
+            data["destination_coordinates"] = {"lat": latitude, "lon": longitude}
+            return data
+
+        normalized_origin = re.sub(
+            r"\b(phường|xã|quận)\s+",
+            "",
+            origin,
+            flags=re.IGNORECASE,
+        ).replace("  ", " ").strip()
+        geocode_queries = [
+            f"{origin}, Đà Nẵng, Vietnam",
+            f"{normalized_origin}, Đà Nẵng, Vietnam",
+            f"{origin}, Thanh Khê, Đà Nẵng, Vietnam",
+            f"{normalized_origin}, Thanh Khê, Đà Nẵng, Vietnam",
+        ]
+
+        geocoded = None
+        for query in geocode_queries:
+            try:
+                geocode_response = await client.get(
+                    "https://nominatim.openstreetmap.org/search",
+                    params={
+                        "q": query,
+                        "format": "json",
+                        "limit": 1,
+                        "countrycodes": "vn",
+                    },
+                    headers={"User-Agent": "GreenEduMap/1.0"},
+                )
+                if geocode_response.status_code != 200:
+                    continue
+                results = geocode_response.json()
+                if results:
+                    geocoded = results[0]
+                    break
+            except Exception:
+                continue
+
+        if not geocoded:
+            maps_url = (
+                "https://www.google.com/maps/dir/?api=1"
+                f"&origin={quote(origin)}"
+                f"&destination={latitude},{longitude}"
+            )
+            return {
+                "configured": True,
+                "found": False,
+                "origin_text": origin,
+                "destination_coordinates": {"lat": latitude, "lon": longitude},
+                "message": "Không tìm thấy điểm xuất phát.",
+                "maps_url": maps_url,
+            }
+
+        try:
+            origin_lat = float(geocoded["lat"])
+            origin_lon = float(geocoded["lon"])
+            route_response = await client.get(
+                f"https://router.project-osrm.org/route/v1/driving/"
+                f"{origin_lon},{origin_lat}:{longitude},{latitude}"
+                "?alternatives=false&steps=true&overview=false",
+            )
+            if route_response.status_code != 200:
+                raise httpx.HTTPError("OSRM route request failed")
+            route_data = route_response.json()
+            route = (route_data.get("routes") or [None])[0]
+            if not route:
+                raise httpx.HTTPError("OSRM returned no route")
+
+            instructions = []
+            turn_names = {
+                "left": "rẽ trái",
+                "right": "rẽ phải",
+                "slight left": "rẽ nhẹ sang trái",
+                "slight right": "rẽ nhẹ sang phải",
+                "sharp left": "rẽ gấp sang trái",
+                "sharp right": "rẽ gấp sang phải",
+                "straight": "đi thẳng",
+                "uturn": "quay đầu",
+            }
+            for leg in route.get("legs", []):
+                for step in leg.get("steps", []):
+                    maneuver = step.get("maneuver") or {}
+                    maneuver_type = maneuver.get("type") or "continue"
+                    modifier = maneuver.get("modifier") or ""
+                    action = "Tiếp tục"
+                    if maneuver_type == "depart":
+                        action = "Bắt đầu"
+                    elif maneuver_type == "arrive":
+                        action = "Điểm đến"
+                    elif maneuver_type == "turn":
+                        action = turn_names.get(modifier, "Rẽ").capitalize()
+                    elif maneuver_type == "continue":
+                        action = "Đi thẳng" if modifier in ("", "straight") else turn_names.get(modifier, "Tiếp tục").capitalize()
+                    elif maneuver_type == "merge":
+                        action = "Nhập làn"
+                    elif maneuver_type == "fork":
+                        action = "Chọn nhánh"
+                    elif maneuver_type == "on ramp":
+                        action = "Đi lên đường cao tốc"
+                    elif maneuver_type == "off ramp":
+                        action = "Đi ra khỏi đường cao tốc"
+                    elif maneuver_type in ("roundabout", "rotary"):
+                        action = "Đi vào vòng xoay"
+                    elif maneuver_type == "end of road":
+                        action = f"Đến ngã rẽ và {turn_names.get(modifier, 'tiếp tục')}"
+
+                    road = step.get("name")
+                    distance = step.get("distance")
+                    distance_text = ""
+                    if isinstance(distance, (int, float)):
+                        distance_text = (
+                            f" khoảng {distance / 1000:.1f} km"
+                            if distance >= 1000
+                            else f" khoảng {round(distance)} m"
+                        )
+                    instructions.append(
+                        f"{action}{f' trên {road}' if road else ''}{distance_text}"
+                    )
+
+            maps_url = (
+                "https://www.google.com/maps/dir/?api=1"
+                f"&origin={quote(origin)}"
+                f"&destination={latitude},{longitude}"
+            )
+            return {
+                "configured": True,
+                "found": True,
+                "origin_text": origin,
+                "origin": {
+                    "address": geocoded.get("display_name"),
+                    "lat": origin_lat,
+                    "lon": origin_lon,
+                },
+                "destination": {"lat": latitude, "lon": longitude},
+                "destination_coordinates": {"lat": latitude, "lon": longitude},
+                "summary": {
+                    "lengthInMeters": route.get("distance"),
+                    "travelTimeInSeconds": route.get("duration"),
+                },
+                "instructions": instructions,
+                "maps_url": maps_url,
+            }
+        except Exception:
+            maps_url = (
+                "https://www.google.com/maps/dir/?api=1"
+                f"&origin={quote(origin)}"
+                f"&destination={latitude},{longitude}"
+            )
+            return {
+                "configured": True,
+                "found": False,
+                "origin_text": origin,
+                "destination_coordinates": {"lat": latitude, "lon": longitude},
+                "message": "Không thể lấy tuyến đường lúc này.",
+                "maps_url": maps_url,
+            }
 
 
 def extract_route_origin(message: str) -> str:
@@ -908,7 +1143,10 @@ def format_english_fallback(city: str, intent: str, context: dict) -> str:
                 text += "\nRoute: " + (", ".join(route_details) + "." if route_details else "Route found.")
                 instructions = route.get("instructions", [])
                 if instructions:
-                    text += "\nDirections: " + " ".join(instructions[:20])
+                    text += "\nDirections:\n" + "\n".join(
+                        f"{index}. {translate_route_instruction(instruction)}"
+                        for index, instruction in enumerate(instructions[:20], 1)
+                    )
             else:
                 text += "\n" + (route.get("message") or "Route information is not available.")
                 if route.get("maps_url"):
@@ -1027,7 +1265,7 @@ def format_data_fallback(message: str, city: str, intent: str, context: dict) ->
                 elif temperature >= 32:
                     warning = " — cảnh báo nắng nóng"
             line = f"- {item['city']}: "
-            line += f"{description or 'chưa có mô tả'}, nhiệt độ {temperature if temperature is not None else 'chưa có'}"
+            line += f"{translate_weather_description(description) if description else 'chưa có mô tả'}, nhiệt độ {temperature if temperature is not None else 'chưa có'}"
             if temperature is not None:
                 line += "°C"
             line += f", độ ẩm {humidity if humidity is not None else 'chưa có'}"
@@ -1095,7 +1333,7 @@ def format_data_fallback(message: str, city: str, intent: str, context: dict) ->
             ward = campus.get("ward")
             line = (
                 f"- {campus['school']}: "
-                f"{description or 'chưa có mô tả thời tiết'}, "
+                f"{translate_weather_description(description) if description else 'chưa có mô tả thời tiết'}, "
                 f"nhiệt độ {temperature if temperature is not None else 'chưa có'}"
                 f"{'°C' if temperature is not None else ''}, "
                 f"độ ẩm {humidity if humidity is not None else 'chưa có'}"
@@ -1149,7 +1387,10 @@ def format_data_fallback(message: str, city: str, intent: str, context: dict) ->
                 text += "\nLộ trình: " + (", ".join(route_details) + "." if route_details else "Đã tìm thấy tuyến.")
                 instructions = route.get("instructions", [])
                 if instructions:
-                    text += "\nHướng đi: " + " ".join(instructions[:20])
+                    text += "\nHướng đi:\n" + "\n".join(
+                        f"{index}. {instruction}"
+                        for index, instruction in enumerate(instructions[:20], 1)
+                    )
             else:
                 text += "\n" + (route.get("message") or "Chưa có thông tin lộ trình.")
                 if route.get("maps_url"):
@@ -1167,7 +1408,7 @@ def format_data_fallback(message: str, city: str, intent: str, context: dict) ->
         humidity = weather.get("humidity")
         return (
             f"{ward}: "
-            f"{description or 'chưa có mô tả'}, nhiệt độ "
+            f"{translate_weather_description(description) if description else 'chưa có mô tả'}, nhiệt độ "
             f"{temperature if temperature is not None else 'chưa có'}"
             f"{'°C' if temperature is not None else ''}, độ ẩm "
             f"{humidity if humidity is not None else 'chưa có'}"
@@ -1187,7 +1428,7 @@ def format_data_fallback(message: str, city: str, intent: str, context: dict) ->
         observed = data.get("observation_time")
         parts = [f"Tình hình thời tiết tại {city}"]
         if description:
-            parts.append(description)
+            parts.append(translate_weather_description(description))
         if temperature is not None:
             parts.append(f"nhiệt độ {temperature}°C")
         if humidity is not None:
@@ -1208,7 +1449,7 @@ def format_data_fallback(message: str, city: str, intent: str, context: dict) ->
             description = weather.get("description") if weather else None
             return (
                 f"Dự báo gần nhất tại {city}: "
-                f"{description or 'chưa có mô tả thời tiết'}"
+                f"{translate_weather_description(description) if description else 'chưa có mô tả thời tiết'}"
                 f"{f' lượng mưa khoảng {rain} mm' if rain is not None else ''}."
             )
 
