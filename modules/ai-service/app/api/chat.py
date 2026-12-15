@@ -157,6 +157,7 @@ class ChatResponse(BaseModel):
     city: str | None = None
     intent: Literal["weather", "forecast", "air_quality", "heat", "all_cities", "incidents", "ward", "school", "list_schools", "general"]
     sources: list[dict]
+    route: dict | None = None
 
 
 def resolve_city(message: str, requested_city: str | None):
@@ -721,8 +722,8 @@ async def fetch_route(origin: str, latitude: float, longitude: float) -> dict:
             origin_lon = float(geocoded["lon"])
             route_response = await client.get(
                 f"https://router.project-osrm.org/route/v1/driving/"
-                f"{origin_lon},{origin_lat}:{longitude},{latitude}"
-                "?alternatives=false&steps=true&overview=false",
+                f"{origin_lon},{origin_lat};{longitude},{latitude}"
+                "?alternatives=false&steps=true&overview=full&geometries=geojson",
             )
             if route_response.status_code != 200:
                 raise httpx.HTTPError("OSRM route request failed")
@@ -803,6 +804,7 @@ async def fetch_route(origin: str, latitude: float, longitude: float) -> dict:
                     "travelTimeInSeconds": route.get("duration"),
                 },
                 "instructions": instructions,
+                "geometry": route.get("geometry"),
                 "maps_url": maps_url,
             }
         except Exception:
@@ -1739,4 +1741,10 @@ async def chat(request: ChatRequest):
     except HTTPException:
         reply = format_data_fallback(request.message, city_name, intent, context)
         reply = format_bilingual_fallback(reply, city_name, intent, context)
-    return ChatResponse(reply=reply, city=city_name, intent=intent, sources=sources)
+    return ChatResponse(
+        reply=reply,
+        city=city_name,
+        intent=intent,
+        sources=sources,
+        route=context.get("route"),
+    )

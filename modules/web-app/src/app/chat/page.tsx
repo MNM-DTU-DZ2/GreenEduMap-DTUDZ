@@ -21,12 +21,152 @@
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { vietnamBasemapUrl } from "@/lib/map-config";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  route?: RouteData | null;
+}
+
+interface RouteData {
+  found?: boolean;
+  origin?: { lat: number; lon: number; address?: string };
+  destination?: { lat: number; lon: number };
+  destination_coordinates?: { lat: number; lon: number };
+  summary?: { lengthInMeters?: number; travelTimeInSeconds?: number };
+  instructions?: string[];
+  geometry?: GeoJSON.LineString;
+  maps_url?: string;
+}
+
+function InlineRouteMap({ route }: { route: RouteData }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const destination = route.destination || route.destination_coordinates;
+  const length = route.summary?.lengthInMeters;
+  const duration = route.summary?.travelTimeInSeconds;
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const destination = route.destination || route.destination_coordinates;
+    if (!destination?.lat || !destination?.lon) return;
+
+    const geometryCoordinates =
+      route.geometry?.coordinates
+      && Array.isArray(route.geometry.coordinates)
+      && route.geometry.coordinates.length >= 2
+        ? route.geometry.coordinates
+        : null;
+    const geometryOrigin = geometryCoordinates?.[0];
+    const origin = route.origin
+      ? route.origin
+      : geometryOrigin
+        ? { lat: Number(geometryOrigin[1]), lon: Number(geometryOrigin[0]) }
+        : undefined;
+    const center: [number, number] = origin
+      ? [(origin.lon + destination.lon) / 2, (origin.lat + destination.lat) / 2]
+      : [destination.lon, destination.lat];
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: vietnamBasemapUrl,
+      center,
+      zoom: origin ? 12.5 : 14,
+    });
+
+    map.on("load", () => {
+      map.resize();
+      const routeCoordinates = geometryCoordinates
+        || (origin?.lat && origin?.lon
+          ? [[origin.lon, origin.lat], [destination.lon, destination.lat]]
+          : null);
+
+      if (routeCoordinates) {
+        map.addSource("chat-route", {
+          type: "geojson",
+          data: {
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "LineString",
+              coordinates: routeCoordinates,
+            },
+          },
+        });
+        map.addLayer({
+          id: "chat-route-casing",
+          type: "line",
+          source: "chat-route",
+          paint: {
+            "line-color": "#ffffff",
+            "line-width": 9,
+            "line-opacity": 0.9,
+          },
+        });
+        map.addLayer({
+          id: "chat-route",
+          type: "line",
+          source: "chat-route",
+          paint: {
+            "line-color": "#2563eb",
+            "line-width": 5,
+          },
+        });
+      }
+
+      if (origin?.lat && origin?.lon) {
+        new maplibregl.Marker({ color: "#2563eb" })
+          .setLngLat([origin.lon, origin.lat])
+          .setPopup(new maplibregl.Popup({ offset: 16 }).setText("Điểm xuất phát"))
+          .addTo(map);
+      }
+
+      new maplibregl.Marker({ color: "#dc2626" })
+        .setLngLat([destination.lon, destination.lat])
+        .setPopup(new maplibregl.Popup({ offset: 16 }).setText("Điểm đến"))
+        .addTo(map);
+
+      const bounds = new maplibregl.LngLatBounds();
+      if (routeCoordinates) {
+        routeCoordinates.forEach(([lon, lat]) => bounds.extend([lon, lat]));
+      } else {
+        if (origin?.lat && origin?.lon) bounds.extend([origin.lon, origin.lat]);
+        bounds.extend([destination.lon, destination.lat]);
+      }
+      map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+    });
+
+    return () => map.remove();
+  }, [route]);
+
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-3 py-2 text-xs dark:border-gray-700">
+        <span className="font-semibold text-gray-800 dark:text-gray-100">Tuyến đường nội bộ</span>
+        <span className="text-gray-600 dark:text-gray-300">
+          {length != null ? `${(length / 1000).toFixed(1)} km` : "Đang hiển thị bản đồ"}
+          {duration != null ? ` • ${Math.max(1, Math.round(duration / 60))} phút` : ""}
+        </span>
+      </div>
+      <div
+        ref={containerRef}
+        className="h-[420px] w-full"
+        aria-label="Bản đồ tuyến đường trong ứng dụng"
+      />
+    </div>
+  );
+}
+
+function stripExternalDirectionsLink(content: string) {
+  return content
+    .replace(/(?:\n|^)(?:Mở bản đồ chỉ đường|Open directions):\s*https?:\/\/\S+/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export default function ChatPage() {
@@ -41,6 +181,7 @@ export default function ChatPage() {
   ]);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [openMapForMessage, setOpenMapForMessage] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -77,11 +218,13 @@ export default function ChatPage() {
         throw new Error(data.detail || "Không thể kết nối GreenBot.");
       }
 
+      const aiResponseId = (Date.now() + 1).toString();
       const aiResponse: Message = {
-        id: (Date.now() + 1).toString(),
+        id: aiResponseId,
         role: "assistant",
         content: data.reply,
         timestamp: new Date(),
+        route: data.route || null,
       };
       setMessages(prev => [...prev, aiResponse]);
     } catch (error) {
@@ -157,7 +300,32 @@ export default function ChatPage() {
                       : "bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                  <p className="whitespace-pre-wrap break-words">
+                    {message.role === "assistant"
+                      ? stripExternalDirectionsLink(message.content)
+                      : message.content}
+                  </p>
+                  {message.role === "assistant"
+                    && (message.route?.destination || message.route?.destination_coordinates) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenMapForMessage(current =>
+                          current === message.id ? null : message.id
+                        )
+                      }
+                      className="mt-3 rounded-lg bg-success-600 px-4 py-2 text-sm font-semibold text-white hover:bg-success-700"
+                    >
+                      {openMapForMessage === message.id
+                        ? "Đóng bản đồ chỉ đường"
+                        : "Mở bản đồ chỉ đường"}
+                    </button>
+                  )}
+                  {message.role === "assistant"
+                    && (message.route?.destination || message.route?.destination_coordinates)
+                    && openMapForMessage === message.id && (
+                      <InlineRouteMap route={message.route} />
+                    )}
                   <p className={`mt-2 text-xs ${
                     message.role === "user" ? "text-white/70" : "text-gray-500 dark:text-gray-400"
                   }`}>
