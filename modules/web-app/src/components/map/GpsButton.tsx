@@ -60,6 +60,7 @@ export default function GpsButton({map,onFix,fix}:{map:maplibregl.Map;onFix:(p:F
       if(finished)return;
       cleanup();setBusy(false);
       if(message || !best || !valid(best) || best.accuracy>100){
+        window.dispatchEvent(new Event("green-gps-failed"));
         setError(message || (best?"Vị trí cũ hoặc sai số trên 100 m.":"Chưa có vị trí.")+" Bật GPS và thử lại ngoài trời.");
         return;
       }

@@ -8,6 +8,7 @@ import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 import PublicHeader from "@/components/common/PublicHeader";
 import SmartCampusPanel from "@/components/map/SmartCampusPanel";
 import GpsButton, {type Fix} from "./GpsButton";
+import Directions from "./Directions";
 import TrafficLayer from "./TrafficLayer";
 import { floodSource } from "@/lib/smart-campus";
 import { vietnamBasemapUrl, vietnamIslandsSource } from "@/lib/map-config";
@@ -637,6 +638,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
         </aside>
         <div className={mobileEmbed ? "relative h-full w-full [&_.maplibregl-ctrl-top-right]:top-[var(--toolbar-bottom,6rem)]!" : "relative order-first h-[50vh] min-w-0 lg:order-none lg:h-full"}>
           <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />
+          {ready && map.current && <Directions map={map.current} city={city} changeCity={setCity} gps={gps} hidden={traffic} />}
           {ready && map.current && <GpsButton map={map.current} fix={gps} onFix={point=>{
             setGps(point);
             if(!point)return;

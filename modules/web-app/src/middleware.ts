@@ -35,6 +35,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/smart-campus" ||
     pathname === "/api/city-map" ||
     pathname === "/api/published-courses" ||
+    pathname === "/api/directions" ||
     pathname === "/api/traffic" ||
     pathname === "/api/vietnam-basemap" ||
     pathname === "/api/incidents/public" ||

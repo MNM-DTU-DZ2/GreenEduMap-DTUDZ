@@ -47,7 +47,7 @@ import OnboardingScreen from '../screens/OnboardingScreen';
 // ============================================================================
 // MAIN TAB SCREENS
 // ============================================================================
-import MapScreen, {CityActionsScreen, IncidentLocationScreen} from '../screens/CityMapScreen';
+import MapScreen, {CityActionsScreen, DirectionsScreen, IncidentLocationScreen} from '../screens/CityMapScreen';
 import LearnScreen from '../screens/LearnScreen';
 import ActionsScreen from '../screens/ActionsScreen';
 import IncidentReportsScreen from '../screens/IncidentReportsScreen';
@@ -198,6 +198,7 @@ const MainNavigator = () => {
         <Stack.Screen name="CommunityActions" component={CityActionsScreen} />
         <Stack.Screen name="IncidentReports" component={IncidentReportsScreen} />
         <Stack.Screen name="GreenBotChat" component={GreenBotChatScreen} />
+        <Stack.Screen name="Directions" component={DirectionsScreen} />
         <Stack.Screen name="IncidentLocation" component={IncidentLocationScreen} />
       </Stack.Group>
 

@@ -1,6 +1,7 @@
 import {getPosition} from '../utils/preciseLocation';
-import React, {useRef,useState} from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Geo from 'react-native-geolocation-service';
+import React, {useEffect,useRef,useState} from 'react';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import ScreenInsets from '../component/ScreenInsets';
 import { WebView } from 'react-native-webview';
 import env from '../config/env';
@@ -13,14 +14,50 @@ export const webOrigin = webMapUrl.split('/').slice(0, 3).join('/');
 function CityWebView({uri, label}: {uri: string; label: string}) {
   const view=useRef<WebView>(null);
   const busy=useRef(false);
+  const tracking=useRef<number|null>(null);
+  const active=useRef("");
+  function stop(){
+    active.current="";
+    if(tracking.current!==null)Geo.clearWatch(tracking.current);
+    tracking.current=null;
+  }
+  useEffect(()=>{
+    const listener=AppState.addEventListener("change",state=>{
+      if(state==="background"){
+        if(active.current)view.current?.postMessage(JSON.stringify({id:active.current,error:true}));
+        stop();
+      }
+    });
+    return ()=>{listener.remove();stop();};
+  },[]);
   const [attempt, setAttempt] = useState(0);
   const page = uri.split(/[?#]/)[0];
-  const embeddedUri = `${uri.split("#")[0]}${uri.includes("?") ? "&" : "?"}embed=mobile`;
+  const embeddedUri = `${uri.split("#")[0]}${uri.includes("?") ? "&" : "?"}embed=mobile` + (uri.includes("#")?"#"+uri.split("#")[1]:"");
   return (
     <WebView
       ref={view}
       key={attempt}
+      onLoadStart={stop}
       onMessage={async ({nativeEvent})=>{
+        if(nativeEvent.url.split(/[?#]/)[0]!==webOrigin+'/map')return;
+        if(nativeEvent.data==="navigation:stop"){stop();return;}
+        if(/^navigation:[0-9]+$/.test(nativeEvent.data)){
+          stop();
+          const id=nativeEvent.data;
+          active.current=id;
+          const fail=()=>{if(active.current===id){view.current?.postMessage(JSON.stringify({id,error:true}));stop();}};
+          try{
+            const first=await getPosition();
+            if(active.current!==id)return;
+            if(first.mocked){fail();return;}
+            view.current?.postMessage(JSON.stringify({id,fix:first}));
+            tracking.current=Geo.watchPosition(({coords,timestamp,mocked})=>{
+              if(mocked){fail();return;}
+              if(active.current===id)view.current?.postMessage(JSON.stringify({id,fix:{...coords,timestamp}}));
+            },fail,{enableHighAccuracy:true,forceLocationManager:true,distanceFilter:0,interval:3000,fastestInterval:1500});
+          }catch{fail();}
+          return;
+        }
         if(busy.current || nativeEvent.url.split(/[?#]/)[0]!==webOrigin+'/map' ||
           !/^gps:[0-9]+$/.test(nativeEvent.data)) return;
         busy.current=true;
@@ -51,6 +88,11 @@ function CityWebView({uri, label}: {uri: string; label: string}) {
 export default function CityMapScreen() {
   return <CityWebView uri={webMapUrl} label="bản đồ GreenEduMap" />;
 }
+
+export const DirectionsScreen: StackScreen<'Directions'> = ({route,navigation})=><ScreenInsets style={{flex:1}}>
+  <Pressable accessibilityRole="button" onPress={()=>navigation.goBack()} style={{padding:12}}><Text>‹ Quay lại GreenBot</Text></Pressable>
+  <CityWebView uri={webOrigin+"/map#"+route.params.trip} label="bản đồ chỉ đường"/>
+</ScreenInsets>;
 
 export function CityActionsScreen({navigation}: {navigation: {goBack: () => void}}) {
   return <ScreenInsets style={{flex: 1}}>

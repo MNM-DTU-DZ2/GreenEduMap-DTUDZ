@@ -13,6 +13,8 @@ import type {StackScreen} from '../navigation/types';
 import api from '../utils/Api';
 import {theme} from '../theme/colors';
 
+import {directionRequest} from "../utils/directionRequest";
+
 type Message = {
   id: string;
   role: 'user' | 'assistant';
@@ -27,11 +29,12 @@ const GreenBotChatScreen: StackScreen<'GreenBotChat'> = ({navigation}) => {
     role: 'assistant',
     content:
       'Xin chào! Tôi là GreenBot, trợ lý AI của bạn về môi trường và phát triển bền vững. Tôi có thể giúp bạn với các câu hỏi về hành động xanh, dữ liệu môi trường và ý tưởng phát triển bền vững.\n\n' +
-      'Hello! I am GreenBot, your AI assistant for environmental information and sustainable development. I can help you with questions about green actions, environmental data and sustainable ideas.',
+      'Thử nhập “Chỉ đường đến Cầu Rồng” hoặc “Từ sân bay Đà Nẵng đến Đại học Duy Tân”.',
     timestamp: new Date(),
   },
 ]);
   const [input, setInput] = useState('');
+  const [routing,setRouting]=useState(false);
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
@@ -39,6 +42,8 @@ const GreenBotChatScreen: StackScreen<'GreenBotChat'> = ({navigation}) => {
     const message = input.trim();
     if (!message || loading) return;
 
+    const trip=directionRequest(message,routing);
+    if(trip){navigation.navigate("Directions",{trip});return;}
     setMessages(current => [...current, {id: `u-${Date.now()}`, role: 'user', content: message, timestamp: new Date()}]);
     setInput('');
     setLoading(true);
@@ -85,11 +90,12 @@ const GreenBotChatScreen: StackScreen<'GreenBotChat'> = ({navigation}) => {
         ))}
         {loading && <ActivityIndicator color={theme.colors.primary} />}
       </ScrollView>
+      <Pressable accessibilityRole="button" onPress={()=>setRouting(!routing)} style={{padding:10}}><Text style={styles.back}>{routing?"Đang tìm đường · Hủy":"Chỉ đường"}</Text></Pressable>
       <View style={styles.composer}>
         <TextInput
           value={input}
           onChangeText={setInput}
-          placeholder="Hỏi GreenBot..."
+          placeholder={routing?"Nhập điểm đến hoặc từ A đến B":"Hỏi GreenBot hoặc chỉ đường đến…"}
           style={styles.input}
           editable={!loading}
           multiline

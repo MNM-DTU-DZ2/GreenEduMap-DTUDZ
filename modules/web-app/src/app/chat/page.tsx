@@ -21,12 +21,33 @@
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
+import {directionRequest} from "@/lib/directionRequest";
+import {useRouter} from "next/navigation";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
-  timestamp: Date;
+  timestamp?: Date;
+  route?: RouteData | null;
+}
+
+interface RouteData {
+  found?: boolean;
+  origin?: { lat: number; lon: number; address?: string };
+  destination?: { lat: number; lon: number };
+  destination_coordinates?: { lat: number; lon: number };
+  summary?: { lengthInMeters?: number; travelTimeInSeconds?: number };
+  instructions?: string[];
+  geometry?: GeoJSON.LineString;
+  maps_url?: string;
+}
+
+function stripExternalDirectionsLink(content: string) {
+  return content
+    .replace(/(?:\n|^)(?:Mở bản đồ chỉ đường|Open directions):\s*https?:\/\/\S+/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export default function ChatPage() {
@@ -35,12 +56,13 @@ export default function ChatPage() {
       id: "1",
       role: "assistant",
       content: "Xin chào! Tôi là GreenBot, trợ lý AI của bạn về môi trường và phát triển bền vững. Tôi có thể giúp bạn với các câu hỏi về hành động xanh, dữ liệu môi trường và ý tưởng phát triển bền vững.\n\n" +
-        "Hello! I am GreenBot, your AI assistant for environmental information and sustainable development. I can help you with questions about green actions, environmental data and sustainable ideas.",
-      timestamp: new Date(),
+        "Bạn cũng có thể nhập “Chỉ đường đến Cầu Rồng” hoặc “Từ sân bay Đà Nẵng đến Đại học Duy Tân”.",
     },
   ]);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [routing,setRouting]=useState(false);
+  const router=useRouter();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -54,6 +76,8 @@ export default function ChatPage() {
   const handleSend = async () => {
     if (!inputValue.trim() || isLoading) return;
 
+    const trip=directionRequest(inputValue,routing);
+    if(trip){router.push("/map#"+trip);return;}
     const userMessage: Message = {
       id: Date.now().toString(),
       role: "user",
@@ -77,11 +101,13 @@ export default function ChatPage() {
         throw new Error(data.detail || "Không thể kết nối GreenBot.");
       }
 
+      const aiResponseId = (Date.now() + 1).toString();
       const aiResponse: Message = {
-        id: (Date.now() + 1).toString(),
+        id: aiResponseId,
         role: "assistant",
         content: data.reply,
         timestamp: new Date(),
+        route: data.route || null,
       };
       setMessages(prev => [...prev, aiResponse]);
     } catch (error) {
@@ -157,11 +183,16 @@ export default function ChatPage() {
                       : "bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                  <p className="whitespace-pre-wrap break-words">
+                    {message.role === "assistant"
+                      ? stripExternalDirectionsLink(message.content)
+                      : message.content}
+                  </p>
+                  {message.route && <Link className="mt-2 block font-semibold underline" href={"/map#"+directionRequest(messages[messages.indexOf(message)-1]?.content||"",true)}>Chỉ đường trên bản đồ chính</Link>}
                   <p className={`mt-2 text-xs ${
                     message.role === "user" ? "text-white/70" : "text-gray-500 dark:text-gray-400"
                   }`}>
-                    {message.timestamp.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+                    {message.timestamp?.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>
               </motion.div>
@@ -188,14 +219,15 @@ export default function ChatPage() {
         {/* Input */}
         <div className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950">
           <div className="px-4 py-4 mx-auto max-w-4xl">
+            <button className="mb-2 rounded-full border border-emerald-700 px-3 py-1 text-sm font-semibold text-emerald-700 aria-pressed:bg-emerald-800 aria-pressed:text-white" aria-pressed={routing} onClick={()=>setRouting(!routing)}>{routing?"Đang tìm đường · Hủy":"Chỉ đường"}</button>
             <div className="flex gap-3">
               <input
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyPress={handleKeyPress}
-                placeholder="Nhập câu hỏi của bạn về môi trường..."
-                className="flex-1 px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-success-500 focus:border-transparent"
+                placeholder={routing?"Nhập điểm đến hoặc từ A đến B":"Hỏi GreenBot hoặc nhập Chỉ đường đến Cầu Rồng"}
+                className="min-w-0 flex-1 px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-success-500 focus:border-transparent"
                 disabled={isLoading}
               />
               <motion.button

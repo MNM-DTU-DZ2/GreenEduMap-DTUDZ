@@ -104,6 +104,7 @@ export type RootStackParamList = {
   ActionHistory: undefined;
   CommunityActions: undefined;
   IncidentReports: undefined;
+  Directions: {trip:string};
   IncidentLocation: {latitude: number; longitude: number};
   GreenBotChat: undefined;
   
