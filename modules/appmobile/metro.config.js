@@ -24,6 +24,11 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
  *
  * @type {import('@react-native/metro-config').MetroConfig}
  */
-const config = {};
+const path = require('path');
+const config = {
+  // GreenBot uses the same route and environmental intent parser as the web chat.
+  resolver: {nodeModulesPaths: [path.resolve(__dirname, 'node_modules')]},
+  watchFolders: [path.resolve(__dirname, '../web-app/src/app/chat')],
+};
 
 module.exports = mergeConfig(getDefaultConfig(__dirname), config);

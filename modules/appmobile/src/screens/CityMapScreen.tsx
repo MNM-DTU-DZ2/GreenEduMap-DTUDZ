@@ -11,7 +11,7 @@ const webMapUrl = (env as typeof env & { WEB_MAP_URL?: string }).WEB_MAP_URL
   ?? (__DEV__ ? 'http://localhost:4501/map' : 'https://greenedumap.io.vn/map');
 export const webOrigin = webMapUrl.split('/').slice(0, 3).join('/');
 
-function CityWebView({uri, label}: {uri: string; label: string}) {
+export function CityWebView({uri, label, inline = false}: {uri: string; label: string; inline?: boolean}) {
   const view=useRef<WebView>(null);
   const busy=useRef(false);
   const tracking=useRef<number|null>(null);
@@ -31,11 +31,21 @@ function CityWebView({uri, label}: {uri: string; label: string}) {
     return ()=>{listener.remove();stop();};
   },[]);
   const [attempt, setAttempt] = useState(0);
+  const [httpError, setHttpError] = useState(false);
+  if (httpError) return <View style={styles.center}>
+    <Text>Không tải được {label}.</Text>
+    <Pressable accessibilityRole="button" onPress={()=>{setHttpError(false);setAttempt(value=>value+1);}}><Text>Thử lại</Text></Pressable>
+  </View>;
   const page = uri.split(/[?#]/)[0];
   const embeddedUri = `${uri.split("#")[0]}${uri.includes("?") ? "&" : "?"}embed=mobile` + (uri.includes("#")?"#"+uri.split("#")[1]:"");
   return (
     <WebView
       ref={view}
+      nestedScrollEnabled={inline}
+      accessibilityLabel={label}
+      onHttpError={({nativeEvent})=>{
+        if(inline && nativeEvent.url.split(/[?#]/)[0]===page) setHttpError(true);
+      }}
       key={attempt}
       onLoadStart={stop}
       onMessage={async ({nativeEvent})=>{

@@ -29,6 +29,7 @@ export async function middleware(request: NextRequest) {
   const isPublicRoute = pathname === "/" || 
     pathname === "/map" || 
     pathname === "/chat" ||
+    pathname === "/chat/report" ||
     pathname === "/actions" || 
     pathname === "/feedback" || 
     pathname === "/stats" ||
@@ -95,4 +96,3 @@ export const config = {
     "/recommendations/:path*",
   ],
 };
-

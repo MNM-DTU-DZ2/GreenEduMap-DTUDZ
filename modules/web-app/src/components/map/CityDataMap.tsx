@@ -30,7 +30,7 @@ const floodLineLayers = ["city-flood-roads", "city-flood-roads-history"];
 
 export default function CityDataMap({ onLegacy, embedded }: {
   onLegacy?: () => void;
-  embedded?: { city: CityId; metric: Metric; data: ReturnType<typeof useCityData>; scope?: MapScope; filter?: string; onSelect?: (id: string) => void };
+  embedded?: { city: CityId; metric: Metric; data: ReturnType<typeof useCityData>; scope?: MapScope; filter?: string; onSelect?: (id: string) => void; onMapReady?: (map: maplibregl.Map) => void; traffic?: boolean; hideModel?: boolean };
 }) {
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -65,6 +65,11 @@ export default function CityDataMap({ onLegacy, embedded }: {
   const scope = embedded ? embedded.scope ?? "ward" : localScope;
   const filter = embedded?.filter;
   const isEmbedded = Boolean(embedded);
+  const onMapReady = embedded?.onMapReady;
+  const hideModel = embedded?.hideModel;
+  useEffect(() => {
+    if (ready && map.current && onMapReady) onMapReady(map.current);
+  }, [ready, onMapReady]);
   const locations = useMemo(() => cityLocations(wards, places, scope), [wards, places, scope]);
   const onSelect = useRef(embedded?.onSelect);
   useEffect(() => { onSelect.current = embedded?.onSelect; }, [embedded?.onSelect]);
@@ -407,7 +412,7 @@ export default function CityDataMap({ onLegacy, embedded }: {
     const figures: FeatureCollection<Point, MapReading> = { type: "FeatureCollection", features: [] };
     const boundaries: FeatureCollection<Polygon | MultiPolygon, MapReading> = { type: "FeatureCollection", features: [] };
     for (const { id, name, coordinates, geometry } of locations) {
-      if (filter && filter !== id) continue;
+      if (hideModel || (filter && filter !== id)) continue;
       const point = nearestCell(points, metric, ...coordinates);
       const reading = point && readingAt(point, metric, now);
       const value = reading ? display(reading.value, displayUnit) : "";
@@ -425,13 +430,13 @@ export default function CityDataMap({ onLegacy, embedded }: {
     }
     (map.current?.getSource("city-model") as maplibregl.GeoJSONSource | undefined)?.setData(figures);
     (map.current?.getSource("city-wards") as maplibregl.GeoJSONSource | undefined)?.setData(boundaries);
-  }, [points, metric, config, ready, displayUnit, stops, locations, scope, filter]);
+  }, [points, metric, config, ready, displayUnit, stops, locations, scope, filter, hideModel]);
 
   useEffect(()=>{
-    if (!ready || !isEmbedded) return;
+    if (!ready || !isEmbedded || onMapReady) return;
     const target = locations.find(item=>item.id===filter);
     map.current?.easeTo({center:target?.coordinates ?? cities[city].center,zoom:target?(scope==="school"?15:12):11});
-  },[ready,filter,isEmbedded,locations,scope,city]);
+  },[ready,filter,isEmbedded,locations,scope,city,onMapReady]);
 
   const universities = places.features.filter(({ properties }) => properties.kind === "university")
     .sort((left, right) => left.properties.name.localeCompare(right.properties.name, "vi"));
@@ -493,7 +498,12 @@ export default function CityDataMap({ onLegacy, embedded }: {
     return () => observer.disconnect();
   }, [mobileEmbed]);
 
-  if (embedded) return <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />;
+  if (embedded) return <>
+    <div ref={element} aria-label={`Bản đồ ${cities[city].label}`} className="isolate h-full w-full" />
+    {ready && embedded.traffic && <TrafficLayer map={map.current} city={city} open={false}
+      onBadge={setTrafficBadge} onClose={()=>setTraffic(false)} reports={reports}
+      hiddenReports={false} enableReports={()=>setShowIncidents(true)} failed={incidentError}/>}
+  </>;
 
   return (
     <main className={`bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100 ${mobileEmbed ? "h-dvh overflow-hidden" : "min-h-screen"}`}>

@@ -24,7 +24,13 @@ import Link from "next/link";
 import {directionRequest} from "@/lib/directionRequest";
 import {useRouter} from "next/navigation";
 
+import dynamic from "next/dynamic";
+import {parseReport} from "./query";
+import {report, type Report} from "./report";
+const ReportMap = dynamic(()=>import("./ReportMap"),{ssr:false,loading:()=> <div className="h-64 animate-pulse bg-gray-100"/>});
+
 interface Message {
+  report?: Report;
   id: string;
   role: "user" | "assistant";
   content: string;
@@ -56,7 +62,7 @@ export default function ChatPage() {
       id: "1",
       role: "assistant",
       content: "Xin chào! Tôi là GreenBot, trợ lý AI của bạn về môi trường và phát triển bền vững. Tôi có thể giúp bạn với các câu hỏi về hành động xanh, dữ liệu môi trường và ý tưởng phát triển bền vững.\n\n" +
-        "Bạn cũng có thể nhập “Chỉ đường đến Cầu Rồng” hoặc “Từ sân bay Đà Nẵng đến Đại học Duy Tân”.",
+        "Thử hỏi “Thời tiết ở Hòa Xuân thế nào?” hoặc “Từ Hòa Xuân đến 120 Hoàng Minh Thảo có ngập không?” để xem bản đồ ngay tại đây. Bạn cũng có thể nhập “Chỉ đường đến Cầu Rồng” hoặc “Từ sân bay Đà Nẵng đến Đại học Duy Tân”.",
     },
   ]);
   const [inputValue, setInputValue] = useState("");
@@ -76,7 +82,8 @@ export default function ChatPage() {
   const handleSend = async () => {
     if (!inputValue.trim() || isLoading) return;
 
-    const trip=directionRequest(inputValue,routing);
+    const query=parseReport(inputValue);
+    const trip=!query && directionRequest(inputValue,routing);
     if(trip){router.push("/map#"+trip);return;}
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -90,6 +97,11 @@ export default function ChatPage() {
     setIsLoading(true);
 
     try {
+      if(query){
+        const result=await report(query);
+        setMessages(prev=>[...prev,{id:String(Date.now()+1),role:"assistant",timestamp:new Date(),content:result.content,report:result}]);
+        return;
+      }
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4500";
       const response = await fetch(`${apiUrl}/api/v1/ai/chat`, {
         method: "POST",
@@ -115,7 +127,7 @@ export default function ChatPage() {
         id: (Date.now() + 1).toString(),
         role: "assistant",
         content: error instanceof Error
-          ? `GreenBot tạm thời không phản hồi: ${error.message}`
+          ? query ? error.message : `GreenBot tạm thời không phản hồi: ${error.message}`
           : "GreenBot tạm thời không phản hồi.",
         timestamp: new Date(),
       }]);
@@ -177,7 +189,7 @@ export default function ChatPage() {
                 className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[80%] rounded-xl p-4 ${
+                  className={`${message.report?"w-full max-w-2xl":"max-w-[80%]"} rounded-xl p-4 ${
                     message.role === "user"
                       ? "bg-gradient-to-r from-success-500 to-success-600 text-white"
                       : "bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700"
@@ -188,6 +200,7 @@ export default function ChatPage() {
                       ? stripExternalDirectionsLink(message.content)
                       : message.content}
                   </p>
+                  {message.report && <ReportMap data={message.report}/>}
                   {message.route && <Link className="mt-2 block font-semibold underline" href={"/map#"+directionRequest(messages[messages.indexOf(message)-1]?.content||"",true)}>Chỉ đường trên bản đồ chính</Link>}
                   <p className={`mt-2 text-xs ${
                     message.role === "user" ? "text-white/70" : "text-gray-500 dark:text-gray-400"
@@ -249,4 +262,3 @@ export default function ChatPage() {
     </div>
   );
 }
-
