@@ -1,4 +1,4 @@
-# [Unreleased](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/compare/v1.2.0...e17513112c27c537059fbd7cb3b612a388f66632) (2026-12-15)
+# [Unreleased](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/compare/v1.2.0...f35aa0cfd6a09976294e44e683f2fb70f036ea21) (2026-12-16)
 
 
 ### Bug Fixes
@@ -27,6 +27,7 @@
 * **deloy:** add SSL setup script and documentation ([b4daa79](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/b4daa79872d8a248cd5eb61b895748148a30288d))
 * **deploy:** add VPS deployment scripts and database seeding ([32eeceb](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/32eeceb6dffead57d38d85c6265b0d27cc1fb89c))
 * **deploy:** add VPS deployment scripts and database seeding ([7c6c617](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/7c6c617253f1bfbcae02ab1c8e6b336234e30dbe))
+* embed GreenEduMap weather, air quality, flood and traffic reports in web and mobile GreenBot chats ([f35aa0c](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/f35aa0cfd6a09976294e44e683f2fb70f036ea21))
 * improve incident alerts and admin data ([cf899a2](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/cf899a27bca9b29759d97794a3ae3d7028381954))
 * integrate GreenBot chat, traffic-aware directions and GPS rerouting on web and mobile ([e175131](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/e17513112c27c537059fbd7cb3b612a388f66632))
 * integrate GreenBot, GPS and manual incident pins, and mobile map layout fixes ([be44635](https://github.com/MNM-DTU-DZ2/GreenEduMap-DTUDZ/commit/be44635d9a372e2e48852c42d3a92f74bf00f4d9))
